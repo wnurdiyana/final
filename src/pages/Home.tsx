@@ -15,7 +15,6 @@ const NAV = [
   { id: "dates", label: "Important Dates" },
   { id: "registration", label: "Registration" },
   { id: "organizers", label: "Organizers" },
-  { id: "sponsors", label: "Sponsors" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -34,21 +33,12 @@ const ORGANIZERS: Organizer[] = [
   { role: "Research Co-Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk" },
 ];
 
-type Sponsor = { tier: string; name: string; logo?: string; url?: string };
-const SPONSORS: Sponsor[] = [
-  { tier: "Gold", name: "GreenFleet Maritime" },
-  { tier: "Silver", name: "EcoMonitor Asia" },
-  { tier: "Silver", name: "Petronas Research" },
-  { tier: "Bronze", name: "Clean Air Coalition" },
-  { tier: "Bronze", name: "AirLink Sensors" },
-];
-
 type Partner = { name: string; logo?: string; url?: string };
 const PARTNERS: Partner[] = [
-  { name: "Asian Institute of Technology" },
-  { name: "WHO Collaborating Centre" },
-  { name: "ASEAN Clean Air Network" },
-  { name: "Malaysian Meteorological Dept." },
+  { name: "Open for Partnership" },
+  { name: "Open for Partnership" },
+  { name: "Open for Partnership" },
+  { name: "Open for Partnership" },
 ];
 
 const TOPICS = [
@@ -60,12 +50,12 @@ const TOPICS = [
 ];
 
 const DATES = [
-  { date: "1Jan 2027", label: "Abstract Submission Opens" },
+  { date: "1 Jan 2027", label: "Abstract Submission Opens" },
   { date: "31 May 2027", label: "Abstract Submission Deadline" },
   { date: "30 Jun 2027", label: "Notification of Acceptance" },
   { date: "31 Jul 2027", label: "Early Bird Registration Deadline" },
   { date: "31 Aug 2027", label: "Final Registration Deadline" },
-  { date: "27 & 28 Sep 2027", label: "Conference Days — KLCC, Kuala Lumpur" },
+  { date: "27 & 28 Sep 2027", label: "Conference Days — Putrajaya, Malaysia" },
 ];
 
 type Category = "industry" | "academic" | "student";
@@ -165,7 +155,7 @@ function Header({ active, onNav }: { active: string; onNav: (id: string) => void
           <img src={logoUrl} alt="Particles Without Borders" className="h-12 w-auto" />
           <div className="hidden sm:block leading-tight">
             <div className="font-bold text-sm gradient-text">Particles Without Borders</div>
-            <div className="text-[10px] text-muted-foreground tracking-wide uppercase">KLCC · 27 & 28 Sep 2027</div>
+            <div className="text-[10px] text-muted-foreground tracking-wide uppercase">Putrajaya · 27 & 28 Sep 2027</div>
           </div>
         </button>
         <nav className="hidden lg:flex items-center gap-1">
@@ -217,7 +207,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
         <div className="fade-in backdrop-blur-sm">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/70 border border-slate-200 text-slate-700 text-xs font-medium uppercase tracking-wider mb-6 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            27 & 28 September 2027 · KLCC, Kuala Lumpur
+            27 & 28 September 2027 · Putrajaya, Malaysia
           </div>
           <h1 className="text-5xl sm:text-6xl lg:text-7xl font-extrabold leading-[1.05] mb-5 tracking-tight">
             Particles<br />
@@ -265,7 +255,7 @@ function About() {
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2 text-lg text-muted-foreground leading-relaxed space-y-4">
           <p><strong className="text-foreground">Particles Without Borders</strong> brings together a global community of researchers, industry leaders and policymakers tackling one of the most pressing environmental challenges of our time — airborne particulate matter, its sources, its transport across boundaries and its impact on human and planetary health.</p>
-          <p>Hosted at the iconic Kuala Lumpur Convention Centre (KLCC), the 2027 edition explores air pollution, marine emissions, energy systems, nanoparticles and AI modelling — and the sustainable pathways that connect them.</p>
+          <p>Hosted in Putrajaya, Malaysia, the 2027 edition explores air pollution, marine emissions, energy systems, nanoparticles and AI modelling — and the sustainable pathways that connect them.</p>
         </div>
         <div className="rounded-2xl bg-gradient-to-br from-primary to-secondary text-white p-8 shadow-xl">
           <div className="text-5xl font-extrabold mb-2">300+</div>
@@ -843,8 +833,8 @@ function Contact() {
           </div>
           <div>
             <div className="text-xs uppercase tracking-wider font-semibold text-primary mb-1">Venue</div>
-            <div className="text-lg font-semibold">Kuala Lumpur Convention Centre (KLCC)</div>
-            <div className="text-muted-foreground">Jalan Pinang, 50088 Kuala Lumpur, Malaysia</div>
+            <div className="text-lg font-semibold">Putrajaya</div>
+            <div className="text-muted-foreground">Malaysia</div>
           </div>
           <div>
             <div className="text-xs uppercase tracking-wider font-semibold text-primary mb-1">Date</div>
@@ -852,7 +842,7 @@ function Contact() {
           </div>
         </div>
         <div className="rounded-2xl overflow-hidden border border-cyan-100 shadow-sm min-h-[280px]">
-          <iframe title="KLCC location" src="https://www.openstreetmap.org/export/embed.html?bbox=101.7080%2C3.1500%2C101.7220%2C3.1620&layer=mapnik&marker=3.1560%2C101.7150" className="w-full h-full min-h-[280px] border-0" />
+          <iframe title="Putrajaya location" src="https://www.openstreetmap.org/export/embed.html?bbox=101.6600%2C2.9000%2C101.7250%2C2.9600&layer=mapnik&marker=2.9264%2C101.6964" className="w-full h-full min-h-[280px] border-0" />
         </div>
       </div>
     </Section>
@@ -872,7 +862,7 @@ function Footer() {
         </div>
         <div className="flex flex-col sm:flex-row items-center gap-4">
           <VisitorCounter />
-          <div className="text-sm text-cyan-200/70 text-center md:text-right">© 2027 Particles Without Borders · KLCC, Kuala Lumpur</div>
+          <div className="text-sm text-cyan-200/70 text-center md:text-right">© 2027 Particles Without Borders · Putrajaya, Malaysia</div>
         </div>
       </div>
     </footer>
