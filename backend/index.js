@@ -605,6 +605,166 @@ app.post("/api/admin/registrations/:id/custom-email", requireAdmin, async (req, 
   }
 });
 
+// ── Visitor Counter & Analytics ──────────────────────────────────────────
+
+const fallbackVisits = [];
+let inMemoryVisitCount = 0;
+
+function parseUserAgent(ua = "") {
+  let device = "Desktop";
+  if (/mobile|android|iphone|ipad|ipod/i.test(ua)) {
+    device = /ipad|tablet/i.test(ua) ? "Tablet" : "Mobile";
+  }
+
+  let browser = "Browser";
+  if (/edg\//i.test(ua)) browser = "Edge";
+  else if (/chrome|crios/i.test(ua)) browser = "Chrome";
+  else if (/firefox|fxios/i.test(ua)) browser = "Firefox";
+  else if (/safari/i.test(ua)) browser = "Safari";
+  else if (/opera|opr/i.test(ua)) browser = "Opera";
+
+  let os = "OS";
+  if (/windows/i.test(ua)) os = "Windows";
+  else if (/macintosh|mac os/i.test(ua)) os = "macOS";
+  else if (/android/i.test(ua)) os = "Android";
+  else if (/iphone|ipad|ipod/i.test(ua)) os = "iOS";
+  else if (/linux/i.test(ua)) os = "Linux";
+
+  return { device, browser, os };
+}
+
+app.post("/api/visits", async (req, res) => {
+  try {
+    const path = String(req.body?.path || "/").slice(0, 100);
+    const visitorId = String(req.body?.visitorId || "").slice(0, 80);
+    const referrer = String(req.body?.referrer || "").slice(0, 300);
+
+    const forwarded = req.headers["x-forwarded-for"];
+    const ip = (typeof forwarded === "string" ? forwarded.split(",")[0].trim() : req.socket?.remoteAddress) || "Unknown";
+    const country = req.headers["x-vercel-ip-country"] || "Unknown";
+    const city = req.headers["x-vercel-ip-city"] ? decodeURIComponent(req.headers["x-vercel-ip-city"]) : "Unknown";
+    const userAgent = req.headers["user-agent"] || "";
+    const { device, browser, os } = parseUserAgent(userAgent);
+    const createdAt = new Date().toISOString();
+
+    const visitRecord = {
+      visitor_id: visitorId,
+      path,
+      referrer,
+      ip,
+      country,
+      city,
+      user_agent: userAgent.slice(0, 250),
+      device,
+      browser,
+      os,
+      created_at: createdAt
+    };
+
+    let totalVisits = 0;
+    inMemoryVisitCount += 1;
+    fallbackVisits.unshift(visitRecord);
+    if (fallbackVisits.length > 300) fallbackVisits.pop();
+
+    try {
+      const { error: insertError } = await supabase.from("site_visits").insert(visitRecord);
+      if (!insertError) {
+        const { count } = await supabase
+          .from("site_visits")
+          .select("*", { count: "exact", head: true });
+        totalVisits = count || inMemoryVisitCount;
+      } else {
+        totalVisits = inMemoryVisitCount;
+      }
+    } catch {
+      totalVisits = inMemoryVisitCount;
+    }
+
+    res.json({ ok: true, totalVisits });
+  } catch (err) {
+    res.json({ ok: false, error: err.message, totalVisits: inMemoryVisitCount });
+  }
+});
+
+app.get("/api/visits/count", async (req, res) => {
+  try {
+    const { count, error } = await supabase
+      .from("site_visits")
+      .select("*", { count: "exact", head: true });
+
+    if (!error && typeof count === "number") {
+      return res.json({ totalVisits: count });
+    }
+  } catch {}
+  res.json({ totalVisits: inMemoryVisitCount || 1 });
+});
+
+app.get("/api/admin/visits", requireAdmin, async (req, res) => {
+  let visits = [];
+  let tableExists = true;
+  let totalCount = 0;
+
+  try {
+    const { data, error } = await supabase
+      .from("site_visits")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    if (error) {
+      tableExists = false;
+      visits = fallbackVisits;
+    } else {
+      visits = data || [];
+      const { count } = await supabase
+        .from("site_visits")
+        .select("*", { count: "exact", head: true });
+      totalCount = count || visits.length;
+    }
+  } catch {
+    tableExists = false;
+    visits = fallbackVisits;
+  }
+
+  const finalTotal = tableExists ? (totalCount || visits.length) : inMemoryVisitCount;
+  const uniqueVisitorSet = new Set(visits.map((v) => v.visitor_id || v.ip).filter(Boolean));
+  const uniqueVisitors = uniqueVisitorSet.size;
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const visitsToday = visits.filter((v) => v.created_at && v.created_at.startsWith(todayStr)).length;
+
+  const countryCounts = {};
+  for (const v of visits) {
+    const c = v.country || "Unknown";
+    countryCounts[c] = (countryCounts[c] || 0) + 1;
+  }
+  const topCountries = Object.entries(countryCounts)
+    .map(([country, count]) => ({ country, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 8);
+
+  const pageCounts = {};
+  for (const v of visits) {
+    const p = v.path || "/";
+    pageCounts[p] = (pageCounts[p] || 0) + 1;
+  }
+  const topPages = Object.entries(pageCounts)
+    .map(([path, count]) => ({ path, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+
+  res.json({
+    ok: true,
+    tableExists,
+    totalVisits: finalTotal,
+    uniqueVisitors,
+    visitsToday,
+    topCountries,
+    topPages,
+    recentVisits: visits.slice(0, 100)
+  });
+});
+
 app.get("/", (req, res) => res.json({ status: "ok" }));
 app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 

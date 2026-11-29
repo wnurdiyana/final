@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import VisitorCounter from "../components/VisitorCounter";
 
 const logoUrl = "/logo.png";
 
@@ -393,8 +394,9 @@ export default function Programme() {
       </section>
 
       <footer className="bg-gradient-to-br from-slate-900 via-cyan-950 to-emerald-950 text-white py-10 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto text-center text-sm text-cyan-200/70">
-          © 2027 Particles Without Borders · KLCC, Kuala Lumpur
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-cyan-200/70">
+          <div>© 2027 Particles Without Borders · KLCC, Kuala Lumpur</div>
+          <VisitorCounter />
         </div>
       </footer>
     </div>

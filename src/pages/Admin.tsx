@@ -28,6 +28,64 @@ type Reg = {
 
 type EmailPreview = { subject: string; html: string } | null;
 
+type VisitRecord = {
+  id?: number | string;
+  visitor_id?: string;
+  path?: string;
+  referrer?: string;
+  ip?: string;
+  country?: string;
+  city?: string;
+  device?: string;
+  browser?: string;
+  os?: string;
+  user_agent?: string;
+  created_at: string;
+};
+
+type VisitorAnalytics = {
+  tableExists: boolean;
+  totalVisits: number;
+  uniqueVisitors: number;
+  visitsToday: number;
+  topCountries: { country: string; count: number }[];
+  topPages: { path: string; count: number }[];
+  recentVisits: VisitRecord[];
+};
+
+function getFlag(code?: string): string {
+  if (!code || code === "Unknown" || code.length !== 2) return "🌐";
+  const codePoints = code
+    .toUpperCase()
+    .split("")
+    .map((c) => 127397 + c.charCodeAt(0));
+  return String.fromCodePoint(...codePoints);
+}
+
+function getCountryName(code?: string): string {
+  if (!code || code === "Unknown") return "Unknown";
+  try {
+    const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+    return regionNames.of(code.toUpperCase()) || code;
+  } catch {
+    return code;
+  }
+}
+
+function formatRelativeTime(dateStr: string): string {
+  try {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
+    if (diffSec < 60) return "Just now";
+    if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+    return d.toLocaleDateString("en-GB", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return dateStr;
+  }
+}
+
 const STATUS_CFG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
   Pending:  { label: "Pending",  bg: "bg-amber-50",   text: "text-amber-700",  dot: "bg-amber-400" },
   Accepted: { label: "Accepted", bg: "bg-emerald-50", text: "text-emerald-700",dot: "bg-emerald-500" },
@@ -188,6 +246,27 @@ export default function Admin() {
   const [emailPreview, setEmailPreview] = useState<EmailPreview>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [activeTab, setActiveTab] = useState<"registrations" | "visitors">("registrations");
+  const [visitorStats, setVisitorStats] = useState<VisitorAnalytics | null>(null);
+  const [loadingVisits, setLoadingVisits] = useState(false);
+  const [visitSearch, setVisitSearch] = useState("");
+  const [copiedSql, setCopiedSql] = useState(false);
+
+  const fetchVisits = useCallback(async (tok: string) => {
+    setLoadingVisits(true);
+    try {
+      const res = await fetch("/api/admin/visits", {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setVisitorStats(data);
+      }
+    } catch {
+    } finally {
+      setLoadingVisits(false);
+    }
+  }, []);
 
   const fetchRegs = useCallback(async (tok: string) => {
     setLoading(true);
@@ -213,8 +292,11 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
-    if (token) fetchRegs(token);
-  }, []);
+    if (token) {
+      fetchRegs(token);
+      fetchVisits(token);
+    }
+  }, [token, fetchRegs, fetchVisits]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -223,6 +305,7 @@ export default function Admin() {
     sessionStorage.setItem("pwb_admin_token", adminToken);
     setToken(adminToken);
     await fetchRegs(adminToken);
+    await fetchVisits(adminToken);
   }
 
   async function openAbstract(reg: Reg) {
@@ -254,6 +337,20 @@ export default function Admin() {
     rejected: registrations.filter((r) => r.review_status === "Rejected").length,
     invoiced: registrations.filter((r) => r.invoice_sent).length,
   };
+
+  const filteredVisits = (visitorStats?.recentVisits || []).filter((v) => {
+    if (!visitSearch) return true;
+    const q = visitSearch.toLowerCase();
+    return (
+      (v.country ?? "").toLowerCase().includes(q) ||
+      (v.city ?? "").toLowerCase().includes(q) ||
+      (v.ip ?? "").toLowerCase().includes(q) ||
+      (v.path ?? "").toLowerCase().includes(q) ||
+      (v.browser ?? "").toLowerCase().includes(q) ||
+      (v.device ?? "").toLowerCase().includes(q) ||
+      (v.os ?? "").toLowerCase().includes(q)
+    );
+  });
 
   if (!loggedIn) {
     return (
@@ -337,9 +434,51 @@ export default function Admin() {
         </div>
       </header>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
 
-        {/* Stats */}
+        {/* Navigation Tabs */}
+        <div className="flex border-b border-slate-200 gap-2">
+          <button
+            onClick={() => setActiveTab("registrations")}
+            className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
+              activeTab === "registrations"
+                ? "border-primary text-primary"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            Conference Registrations
+            <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+              activeTab === "registrations" ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-600"
+            }`}>
+              {counts.all}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab("visitors")}
+            className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
+              activeTab === "visitors"
+                ? "border-primary text-primary"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            Website Visitors & Traffic
+            <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+              activeTab === "visitors" ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-600"
+            }`}>
+              {visitorStats?.totalVisits ?? (loadingVisits ? "…" : 0)}
+            </span>
+          </button>
+        </div>
+
+        {activeTab === "registrations" ? (
+          <div className="space-y-8">
+            {/* Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
           <StatCard label="Total Registrations" value={counts.all} color="gradient-text" />
           <StatCard label="Pending Review" value={counts.pending} color="text-amber-600" />
@@ -530,6 +669,265 @@ export default function Admin() {
           </div>
         </div>
       </div>
-    </div>
+    ) : (
+      /* Visitors & Traffic Tab */
+      <div className="space-y-8">
+        {/* Visitors Stat Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <StatCard label="Total Page Views" value={visitorStats?.totalVisits ?? 0} color="gradient-text" />
+          <StatCard label="Unique Visitors" value={visitorStats?.uniqueVisitors ?? 0} color="text-cyan-600" />
+          <StatCard label="Visits Today" value={visitorStats?.visitsToday ?? 0} color="text-emerald-600" />
+          <StatCard label="Countries Reached" value={visitorStats?.topCountries?.length ?? 0} color="text-amber-600" />
+        </div>
+
+        {/* Supabase Notice & 1-Click Setup if table not created yet */}
+        {visitorStats && !visitorStats.tableExists && (
+          <div className="p-5 rounded-2xl bg-cyan-50/80 border border-cyan-200 text-slate-800">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="font-bold text-sm text-cyan-950 flex items-center gap-2">
+                  <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live In-Memory Tracking Active (Optional Permanent Supabase Storage)
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+                  Website visits are actively logged in server memory and displayed live below. To store visit history permanently across all future server restarts, run this 1-click SQL in your <strong>Supabase SQL Editor</strong>:
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  const sql = `CREATE TABLE IF NOT EXISTS site_visits (
+  id BIGSERIAL PRIMARY KEY,
+  visitor_id TEXT,
+  path TEXT DEFAULT '/',
+  referrer TEXT,
+  ip TEXT,
+  country TEXT,
+  city TEXT,
+  user_agent TEXT,
+  device TEXT,
+  browser TEXT,
+  os TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_site_visits_created ON site_visits(created_at DESC);`;
+                  navigator.clipboard.writeText(sql);
+                  setCopiedSql(true);
+                  setTimeout(() => setCopiedSql(false), 2500);
+                }}
+                className="flex-shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold bg-primary text-white hover:bg-primary/90 transition shadow-sm flex items-center gap-1.5"
+              >
+                {copiedSql ? (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    Copied to Clipboard!
+                  </>
+                ) : (
+                  <>
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                    Copy Supabase SQL
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Breakdown Grid: Top Countries & Top Pages */}
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* Countries */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <h3 className="font-bold text-sm text-foreground mb-4 flex items-center justify-between">
+              <span>Top Visitor Countries</span>
+              <span className="text-xs text-muted-foreground font-normal">By unique locations</span>
+            </h3>
+            {visitorStats?.topCountries && visitorStats.topCountries.length > 0 ? (
+              <div className="space-y-3">
+                {visitorStats.topCountries.slice(0, 6).map((item) => {
+                  const total = visitorStats.totalVisits || 1;
+                  const pct = Math.min(100, Math.round((item.count / total) * 100));
+                  return (
+                    <div key={item.country} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-medium">
+                        <span className="flex items-center gap-2">
+                          <span className="text-base">{getFlag(item.country)}</span>
+                          <span>{getCountryName(item.country)}</span>
+                          <span className="text-slate-400 font-mono text-[11px]">({item.country})</span>
+                        </span>
+                        <span className="text-slate-600 font-semibold">{item.count} visits ({pct}%)</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full bg-gradient-to-r from-primary to-cyan-400 rounded-full" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="text-xs text-muted-foreground py-6 text-center">No location data captured yet.</div>
+            )}
+          </div>
+
+          {/* Pages */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+            <h3 className="font-bold text-sm text-foreground mb-4 flex items-center justify-between">
+              <span>Top Visited Pages</span>
+              <span className="text-xs text-muted-foreground font-normal">Most requested routes</span>
+            </h3>
+            {visitorStats?.topPages && visitorStats.topPages.length > 0 ? (
+              <div className="space-y-2.5">
+                {visitorStats.topPages.slice(0, 6).map((item) => (
+                  <div key={item.path} className="flex items-center justify-between py-1.5 px-3 rounded-lg bg-slate-50 border border-slate-100 text-xs">
+                    <span className="font-mono text-primary font-semibold truncate max-w-[220px]">
+                      {item.path || "/"}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-200/80 font-bold text-slate-700">
+                      {item.count} {item.count === 1 ? "view" : "views"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-muted-foreground py-6 text-center">No page views recorded yet.</div>
+            )}
+          </div>
+        </div>
+
+        {/* Who Accessed the Website Table */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+            <div>
+              <h3 className="font-bold text-sm text-foreground">Who Accessed the Website (Live Access Logs)</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Detailed record of visitor locations, devices, pages viewed, and access timestamps.
+              </p>
+            </div>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <input
+                type="search"
+                placeholder="Search country, city, IP, page, device..."
+                value={visitSearch}
+                onChange={(e) => setVisitSearch(e.target.value)}
+                className="px-4 py-1.5 rounded-full border border-input text-sm w-full sm:w-72 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+              />
+              <button
+                onClick={() => fetchVisits(token)}
+                disabled={loadingVisits}
+                className="px-4 py-1.5 rounded-full border border-slate-200 text-sm font-medium hover:bg-slate-50 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                {loadingVisits ? "Refreshing…" : "Refresh"}
+              </button>
+            </div>
+          </div>
+
+          {loadingVisits ? (
+            <div className="py-20 text-center text-muted-foreground">Loading visitor records…</div>
+          ) : filteredVisits.length === 0 ? (
+            <div className="py-20 text-center text-muted-foreground">
+              {visitorStats?.recentVisits?.length === 0
+                ? "No visits recorded yet. As visitors browse the site, entries will appear here automatically."
+                : "No matching access records found."}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    <th className="px-6 py-3">Time</th>
+                    <th className="px-4 py-3">Visitor Location</th>
+                    <th className="px-4 py-3">Page Visited</th>
+                    <th className="px-4 py-3">Device & Browser</th>
+                    <th className="px-4 py-3">Traffic Source</th>
+                    <th className="px-4 py-3 text-right">Visitor IP</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredVisits.map((visit, idx) => (
+                    <tr key={visit.id ?? idx} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Time */}
+                      <td className="px-6 py-3.5 whitespace-nowrap">
+                        <div className="font-semibold text-xs text-foreground">
+                          {formatRelativeTime(visit.created_at)}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {new Date(visit.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </div>
+                      </td>
+
+                      {/* Location */}
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xl" title={visit.country || "Unknown"}>
+                            {getFlag(visit.country)}
+                          </span>
+                          <div>
+                            <div className="font-medium text-xs text-foreground">
+                              {visit.city && visit.city !== "Unknown" ? `${visit.city}, ` : ""}
+                              {getCountryName(visit.country)}
+                            </div>
+                            <div className="text-[10px] text-muted-foreground font-mono">
+                              {visit.country || "Global / Web"}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Page */}
+                      <td className="px-4 py-3.5">
+                        <span className="inline-block px-2.5 py-1 rounded-md bg-cyan-50 text-cyan-800 font-mono text-xs font-medium border border-cyan-100">
+                          {visit.path || "/"}
+                        </span>
+                      </td>
+
+                      {/* Device & Browser */}
+                      <td className="px-4 py-3.5">
+                        <div className="text-xs font-medium text-foreground">
+                          {visit.device || "Desktop"} • {visit.browser || "Web Browser"}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {visit.os || "OS"}
+                        </div>
+                      </td>
+
+                      {/* Referrer */}
+                      <td className="px-4 py-3.5 text-xs text-muted-foreground max-w-[160px] truncate">
+                        {visit.referrer && visit.referrer !== "" ? (
+                          <span title={visit.referrer} className="text-slate-600 font-medium">
+                            {visit.referrer.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 italic">Direct / Bookmark</span>
+                        )}
+                      </td>
+
+                      {/* IP */}
+                      <td className="px-4 py-3.5 text-right font-mono text-xs text-slate-600">
+                        {visit.ip ? (
+                          <span className="bg-slate-100 px-2 py-0.5 rounded text-[11px]">
+                            {visit.ip}
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="px-6 py-3 border-t border-slate-100 text-xs text-muted-foreground flex items-center justify-between">
+            <span>Showing {filteredVisits.length} of {visitorStats?.recentVisits?.length ?? 0} logged visits</span>
+            <span className="text-[11px] text-slate-400">Updates live when new visitors browse</span>
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+</div>
   );
 }

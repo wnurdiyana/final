@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import klccBg from "@assets/PWB_BG_1777859070413.png";
+import VisitorCounter from "../components/VisitorCounter";
 
 const logoUrl = "/logo.png";
 const particlesPlusLogo = "/particles-plus-logo.png";
@@ -14,6 +15,7 @@ const NAV = [
   { id: "dates", label: "Important Dates" },
   { id: "registration", label: "Registration" },
   { id: "organizers", label: "Organizers" },
+  { id: "sponsors", label: "Sponsors" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -30,6 +32,15 @@ const ORGANIZERS: Organizer[] = [
   { role: "Lead Organiser", name: "Particles Plus", logo: particlesPlusLogo, url: "https://www.particlesplus.com" },
   { role: "Academic Co-Organiser", name: "Universiti Putra Malaysia", logo: upmLogo, url: "https://www.upm.edu.my" },
   { role: "Research Co-Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk" },
+];
+
+type Sponsor = { tier: string; name: string; logo?: string; url?: string };
+const SPONSORS: Sponsor[] = [
+  { tier: "Gold", name: "GreenFleet Maritime" },
+  { tier: "Silver", name: "EcoMonitor Asia" },
+  { tier: "Silver", name: "Petronas Research" },
+  { tier: "Bronze", name: "Clean Air Coalition" },
+  { tier: "Bronze", name: "AirLink Sensors" },
 ];
 
 type Partner = { name: string; logo?: string; url?: string };
@@ -859,7 +870,10 @@ function Footer() {
             <div className="text-xs text-cyan-200/80">Air Quality, Health &amp; Sustainable Solutions</div>
           </div>
         </div>
-        <div className="text-sm text-cyan-200/70 text-center md:text-right">© 2027 Particles Without Borders · KLCC, Kuala Lumpur</div>
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <VisitorCounter />
+          <div className="text-sm text-cyan-200/70 text-center md:text-right">© 2027 Particles Without Borders · KLCC, Kuala Lumpur</div>
+        </div>
       </div>
     </footer>
   );

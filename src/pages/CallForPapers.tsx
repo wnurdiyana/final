@@ -1,4 +1,5 @@
 import { Link } from "wouter";
+import VisitorCounter from "../components/VisitorCounter";
 
 const logoUrl = "/logo.png";
 const posterUrl = "/call-for-papers-poster.jpg";
@@ -186,8 +187,9 @@ export default function CallForPapers() {
 
       {/* Footer */}
       <footer className="bg-gradient-to-br from-slate-900 via-cyan-950 to-emerald-950 text-white py-10 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto text-center text-sm text-cyan-200/70">
-          © 2027 Particles Without Borders
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-cyan-200/70">
+          <div>© 2027 Particles Without Borders</div>
+          <VisitorCounter />
         </div>
       </footer>
     </div>
