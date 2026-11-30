@@ -23,10 +23,19 @@ type Reg = {
   status: string;
   invoice_sent: boolean;
   decision_sent: boolean;
+  presentation_requested_at?: string | null;
   created_at: string;
 };
 
 type EmailPreview = { subject: string; html: string } | null;
+
+type AdminRole = "super" | "submissions" | "finance";
+
+const ROLE_LABELS: Record<AdminRole, string> = {
+  super: "Super admin",
+  submissions: "Submissions",
+  finance: "Finance",
+};
 
 type ReviewerRow = {
   id: number;
@@ -171,14 +180,20 @@ function EmailModal({ preview, onClose }: { preview: EmailPreview; onClose: () =
 function RowActions({
   reg,
   token,
+  role,
   onUpdate,
   onPreview,
 }: {
   reg: Reg;
   token: string;
+  role: AdminRole;
   onUpdate: () => void;
   onPreview: (p: EmailPreview) => void;
 }) {
+  const canSubmissions = role === "super" || role === "submissions";
+  const canFinance = role === "super" || role === "finance";
+  const isPaid = reg.payment_status === "Paid";
+  const isAcceptedPresenter = reg.review_status === "Accepted" && (reg.sub_role === "presenter" || !!reg.paper_title);
   const [loading, setLoading] = useState<string | null>(null);
   const isPresenter = reg.sub_role === "presenter" && reg.paper_title;
 
@@ -203,6 +218,7 @@ function RowActions({
 
   return (
     <div className="flex flex-wrap gap-1.5 justify-end">
+      {canSubmissions && (<>
       <button
         disabled={!!loading}
         onClick={() => callApi(`/api/admin/registrations/${reg.id}/decision`, { decision: "Accepted" })}
@@ -217,6 +233,25 @@ function RowActions({
       >
         {loading ? "…" : "Reject Paper"}
       </button>
+      {isAcceptedPresenter && (
+        <button
+          disabled={!!loading}
+          onClick={() => {
+            if (confirm(`Email ${reg.email} asking them to upload their presentation file?`)) {
+              callApi(`/api/admin/registrations/${reg.id}/request-presentation`, {});
+            }
+          }}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-100 text-violet-700 hover:bg-violet-200 disabled:opacity-50 transition-colors"
+          title={reg.presentation_requested_at ? `Last requested ${new Date(reg.presentation_requested_at).toLocaleDateString()}` : ""}
+        >
+          {loading === `/api/admin/registrations/${reg.id}/request-presentation`
+            ? "…"
+            : reg.presentation_requested_at
+            ? "Remind: upload slides"
+            : "Request presentation"}
+        </button>
+      )}
+      </>)}
       <button
         disabled={!!loading}
         onClick={() => {
@@ -229,6 +264,7 @@ function RowActions({
       >
         Send Custom Email
       </button>
+      {canFinance && (<>
       <button
         disabled={!!loading}
         onClick={() => callApi(`/api/admin/registrations/${reg.id}/invoice`, {})}
@@ -244,6 +280,33 @@ function RowActions({
           ? "Resend Invoice"
           : "Send Invoice"}
       </button>
+      {isPaid ? (
+        <button
+          disabled={!!loading}
+          onClick={() => {
+            if (confirm(`Mark ${reg.id} as NOT paid? No email will be sent.`)) {
+              callApi(`/api/admin/registrations/${reg.id}/payment`, { paid: false });
+            }
+          }}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+          title="Click to undo"
+        >
+          Paid ✓
+        </button>
+      ) : (
+        <button
+          disabled={!!loading}
+          onClick={() => {
+            if (!confirm(`Mark ${reg.id} (${reg.name}) as paid?`)) return;
+            const sendReceipt = confirm("Also email a payment receipt to the participant?\n\nOK = send receipt, Cancel = just mark as paid.");
+            callApi(`/api/admin/registrations/${reg.id}/payment`, { paid: true, sendReceipt });
+          }}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
+        >
+          {loading === `/api/admin/registrations/${reg.id}/payment` ? "…" : "Mark as Paid"}
+        </button>
+      )}
+      </>)}
     </div>
   );
 }
@@ -497,6 +560,93 @@ function ReviewersTab({
   );
 }
 
+function SettingsTab({ token }: { token: string }) {
+  const [link, setLink] = useState("");
+  const [due, setDue] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetch("/api/admin/settings", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((data) => {
+        setLink(data.settings?.presentation_upload_link ?? "");
+        setDue(data.settings?.presentation_due_date ?? "");
+      })
+      .catch(() => {})
+      .finally(() => setLoaded(true));
+  }, [token]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ presentation_upload_link: link, presentation_due_date: due }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Could not save.");
+        return;
+      }
+      setMessage("Saved.");
+    } catch {
+      setError("Could not connect to server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputCls = "w-full px-4 py-3 rounded-xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition";
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      <form onSubmit={save} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+        <div>
+          <h2 className="font-bold text-lg">Presentation files</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Included in the acceptance email to presenters and in the "Request presentation" email.
+          </p>
+        </div>
+        <div>
+          <label className="text-sm font-semibold mb-1 block" htmlFor="uploadLink">Upload link</label>
+          <p className="text-xs text-muted-foreground mb-2">
+            For example a Dropbox file request link (presenters can upload without a Dropbox account).
+          </p>
+          <input id="uploadLink" type="url" value={link} onChange={(e) => setLink(e.target.value)} className={inputCls} placeholder="https://www.dropbox.com/request/..." disabled={!loaded} />
+        </div>
+        <div>
+          <label className="text-sm font-semibold mb-1 block" htmlFor="dueDate">Due date</label>
+          <p className="text-xs text-muted-foreground mb-2">Written exactly as it should appear in the email.</p>
+          <input id="dueDate" value={due} onChange={(e) => setDue(e.target.value)} className={inputCls} placeholder="e.g. 15 September 2027" disabled={!loaded} />
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+        {message && <p className="text-sm text-emerald-700">{message}</p>}
+        <button type="submit" disabled={busy || !loaded} className="px-6 py-3 rounded-full bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60">
+          {busy ? "Saving…" : "Save settings"}
+        </button>
+      </form>
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 text-sm space-y-2">
+        <h2 className="font-bold text-lg">Admin roles</h2>
+        <p>Roles are set in Vercel with the environment variable <code className="bg-slate-100 px-1 rounded">ADMIN_ROLES</code>, for example:</p>
+        <pre className="bg-slate-100 rounded-lg p-3 overflow-x-auto text-xs">siti:submissions,ahmad:finance</pre>
+        <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+          <li><strong className="text-foreground">super</strong>: everything (default for admins not listed).</li>
+          <li><strong className="text-foreground">submissions</strong>: accept/reject papers, reviewers, presentation requests, visitor traffic.</li>
+          <li><strong className="text-foreground">finance</strong>: invoices and payments.</li>
+        </ul>
+        <p className="text-muted-foreground">All roles can see the registration list and send custom emails. Redeploy in Vercel after changing roles.</p>
+      </div>
+    </div>
+  );
+}
+
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
     <div className="bg-white rounded-2xl border border-cyan-100 shadow-sm px-6 py-5">
@@ -527,7 +677,9 @@ export default function Admin() {
   const [emailPreview, setEmailPreview] = useState<EmailPreview>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
-  const [activeTab, setActiveTab] = useState<"registrations" | "reviewers" | "visitors">("registrations");
+  const [activeTab, setActiveTab] = useState<"registrations" | "reviewers" | "visitors" | "settings">("registrations");
+  const [role, setRole] = useState<AdminRole>("super");
+  const [adminName, setAdminName] = useState("");
   const [reviewers, setReviewers] = useState<ReviewerRow[]>([]);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [reviewSetupNeeded, setReviewSetupNeeded] = useState(false);
@@ -550,6 +702,16 @@ export default function Admin() {
     } finally {
       setLoadingVisits(false);
     }
+  }, []);
+
+  const fetchMe = useCallback(async (tok: string) => {
+    try {
+      const res = await fetch("/api/admin/me", { headers: { Authorization: `Bearer ${tok}` } });
+      if (!res.ok) return;
+      const data = await res.json();
+      setRole(data.role ?? "super");
+      setAdminName(data.id ?? "");
+    } catch {}
   }, []);
 
   const fetchReviewers = useCallback(async (tok: string) => {
@@ -591,10 +753,11 @@ export default function Admin() {
   useEffect(() => {
     if (token) {
       fetchRegs(token);
+      fetchMe(token);
       fetchVisits(token);
       fetchReviewers(token);
     }
-  }, [token, fetchRegs, fetchVisits, fetchReviewers]);
+  }, [token, fetchRegs, fetchVisits, fetchReviewers, fetchMe]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -603,6 +766,7 @@ export default function Admin() {
     sessionStorage.setItem("pwb_admin_token", adminToken);
     setToken(adminToken);
     await fetchRegs(adminToken);
+    await fetchMe(adminToken);
     await fetchVisits(adminToken);
     await fetchReviewers(adminToken);
   }
@@ -718,6 +882,9 @@ export default function Admin() {
       (v.os ?? "").toLowerCase().includes(q)
     );
   });
+
+  const canSubmissions = role === "super" || role === "submissions";
+  const isSuper = role === "super";
 
   if (!loggedIn) {
     return (
@@ -865,7 +1032,9 @@ export default function Admin() {
           <img src={logoUrl} alt="PWB" className="h-9 w-auto" />
           <div>
             <div className="font-bold text-sm gradient-text">Admin Dashboard</div>
-            <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Particles Without Borders 2027</div>
+            <div className="text-[10px] text-muted-foreground uppercase tracking-wide">
+              {adminName ? `${adminName} · ${ROLE_LABELS[role]}` : "Particles Without Borders 2027"}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -908,6 +1077,7 @@ export default function Admin() {
               {counts.all}
             </span>
           </button>
+          {canSubmissions && (<>
           <button
             onClick={() => setActiveTab("reviewers")}
             className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
@@ -941,6 +1111,19 @@ export default function Admin() {
               {visitorStats?.totalVisits ?? (loadingVisits ? "…" : 0)}
             </span>
           </button>
+          </>)}
+          {isSuper && (
+            <button
+              onClick={() => setActiveTab("settings")}
+              className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
+                activeTab === "settings"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Settings
+            </button>
+          )}
         </div>
 
         {activeTab === "registrations" ? (
@@ -1081,6 +1264,7 @@ export default function Admin() {
                           <RowActions
                             reg={reg}
                             token={token}
+                            role={role}
                             onUpdate={() => fetchRegs(token)}
                             onPreview={setEmailPreview}
                           />
@@ -1105,7 +1289,7 @@ export default function Admin() {
                                 <div><span className="text-muted-foreground">Keywords:</span> {reg.keywords || "—"}</div>
                                 <div>
                                   <span className="text-muted-foreground">Abstract:</span>{" "}
-                                  {reg.abstract_file ? (
+                                  {reg.abstract_file && canSubmissions ? (
                                     <button onClick={() => openAbstract(reg)} className="text-primary font-semibold hover:underline">
                                       Open abstract
                                     </button>
@@ -1118,10 +1302,11 @@ export default function Admin() {
                                 <div><span className="text-muted-foreground">Review:</span> {reg.review_status || "Pending"}</div>
                                 <div><span className="text-muted-foreground">Decision sent:</span> {reg.decision_sent ? "Yes" : "No"}</div>
                                 <div><span className="text-muted-foreground">Invoice sent:</span> {reg.invoice_sent ? "Yes" : "No"}</div>
+                                <div><span className="text-muted-foreground">Slides requested:</span> {reg.presentation_requested_at ? new Date(reg.presentation_requested_at).toLocaleDateString() : "No"}</div>
                                 <div><span className="text-muted-foreground">Registered:</span> {new Date(reg.created_at).toLocaleString()}</div>
                               </div>
                             </div>
-                            {(reg.sub_role === "presenter" || reg.paper_title || reg.abstract_file) && (
+                            {canSubmissions && (reg.sub_role === "presenter" || reg.paper_title || reg.abstract_file) && (
                               <ReviewPanel
                                 reg={reg}
                                 reviewers={reviewers}
@@ -1146,7 +1331,9 @@ export default function Admin() {
           </div>
         </div>
       </div>
-    ) : activeTab === "reviewers" ? (
+    ) : activeTab === "settings" && isSuper ? (
+      <SettingsTab token={token} />
+    ) : activeTab === "reviewers" && canSubmissions ? (
       <ReviewersTab
         reviewers={reviewers}
         assignments={assignments}
@@ -1154,7 +1341,7 @@ export default function Admin() {
         token={token}
         onChange={() => fetchReviewers(token)}
       />
-    ) : (
+    ) : !canSubmissions ? null : (
       /* Visitors & Traffic Tab */
       <div className="space-y-8">
         {/* Visitors Stat Cards */}

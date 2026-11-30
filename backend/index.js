@@ -288,19 +288,33 @@ async function checkAdminPassword(adminId, password) {
   return safeEqual(envAdmins.get(adminId), password);
 }
 
+// ADMIN_ROLES: "adminId:role,otherId:role" where role is super, submissions or finance.
+// Admins not listed in ADMIN_ROLES are super admins (can do everything).
+const ADMIN_ROLE_NAMES = ["super", "submissions", "finance"];
+
+function getAdminRole(adminId) {
+  const role = (parseAdminPairs(process.env.ADMIN_ROLES).get(adminId) || "").trim().toLowerCase();
+  return ADMIN_ROLE_NAMES.includes(role) ? role : "super";
+}
+
+// Returns { id, role } for a valid admin token, otherwise null.
 async function validateAdminToken(token) {
   if (process.env.ADMIN_USERS) {
     const decoded = Buffer.from(token || "", "base64").toString("utf8");
     const separator = decoded.indexOf(":");
 
     if (separator === -1) {
-      return false;
+      return null;
     }
 
-    return checkAdminPassword(decoded.slice(0, separator), decoded.slice(separator + 1));
+    const adminId = decoded.slice(0, separator);
+    const ok = await checkAdminPassword(adminId, decoded.slice(separator + 1));
+    return ok ? { id: adminId.trim(), role: getAdminRole(adminId.trim()) } : null;
   }
 
-  return !!process.env.ADMIN_PASSWORD && safeEqual(token, process.env.ADMIN_PASSWORD);
+  return process.env.ADMIN_PASSWORD && safeEqual(token, process.env.ADMIN_PASSWORD)
+    ? { id: "admin", role: "super" }
+    : null;
 }
 
 async function requireAdmin(req, res, next) {
@@ -310,12 +324,27 @@ async function requireAdmin(req, res, next) {
     return res.status(500).json({ error: "ADMIN_USERS is not configured in Vercel environment variables." });
   }
 
-  if (!token || !(await validateAdminToken(token))) {
+  const admin = token ? await validateAdminToken(token) : null;
+  if (!admin) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
+  req.admin = admin;
   next();
 }
+
+// Use after requireAdmin. Super admins always pass.
+function allowRoles(...roles) {
+  return (req, res, next) => {
+    if (req.admin?.role === "super" || roles.includes(req.admin?.role)) {
+      return next();
+    }
+    return res.status(403).json({ error: "Your admin role does not have access to this." });
+  };
+}
+
+const SUBMISSIONS = allowRoles("submissions");
+const FINANCE = allowRoles("finance");
 
 // Reset links are signed, expire after 30 minutes, and stop working once the
 // password has been changed (they include a fingerprint of the current password).
@@ -647,7 +676,7 @@ app.get("/api/admin/registrations", requireAdmin, async (req, res) => {
   res.json({ registrations: data || [] });
 });
 
-app.get("/api/admin/registrations/:id/abstract", requireAdmin, async (req, res) => {
+app.get("/api/admin/registrations/:id/abstract", requireAdmin, SUBMISSIONS, async (req, res) => {
   const registrationId = req.params.id;
 
   const { data: registration, error: fetchError } = await supabase
@@ -675,7 +704,7 @@ app.get("/api/admin/registrations/:id/abstract", requireAdmin, async (req, res) 
   res.json({ url: data.signedUrl });
 });
 
-app.post("/api/admin/registrations/:id/invoice", requireAdmin, async (req, res) => {
+app.post("/api/admin/registrations/:id/invoice", requireAdmin, FINANCE, async (req, res) => {
   const registrationId = req.params.id;
 
   const { data: registration, error: fetchError } = await supabase
@@ -739,7 +768,7 @@ app.post("/api/admin/registrations/:id/invoice", requireAdmin, async (req, res) 
   }
 });
 
-app.post("/api/admin/registrations/:id/decision", requireAdmin, async (req, res) => {
+app.post("/api/admin/registrations/:id/decision", requireAdmin, SUBMISSIONS, async (req, res) => {
   const registrationId = req.params.id;
   const decision = req.body.decision === "Rejected" ? "Rejected" : "Accepted";
 
@@ -754,12 +783,17 @@ app.post("/api/admin/registrations/:id/decision", requireAdmin, async (req, res)
   }
 
   const subject = `Submission ${decision} - Particles Without Borders 2027`;
+  const settings = await getSettings();
+  const presentationBlock = decision === "Accepted" && isPresenter(registration)
+    ? buildPresentationBlock(registration, settings)
+    : "";
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
       <h1 style="color: #0e7490; margin: 0 0 16px 0;">Submission ${escapeHtml(decision)}</h1>
       <p>Dear <strong>${escapeHtml(registration.name)}</strong>,</p>
       <p>Your submission for <strong>Particles Without Borders 2027</strong> has been marked as <strong>${escapeHtml(decision)}</strong>.</p>
       <p><strong>Registration ID:</strong> ${escapeHtml(registration.id)}</p>
+      ${presentationBlock}
       <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
     </div>
   `;
@@ -770,6 +804,9 @@ app.post("/api/admin/registrations/:id/decision", requireAdmin, async (req, res)
       .from("registrations")
       .update({ review_status: decision, decision_sent: true })
       .eq("id", registration.id);
+    if (presentationBlock) {
+      await markPresentationRequested(registration.id);
+    }
     await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "sent" });
 
     res.json({ ok: true, emailContent: { subject, html } });
@@ -843,6 +880,191 @@ function parseUserAgent(ua = "") {
 
   return { device, browser, os };
 }
+
+// ---------- Site settings (editable in the admin dashboard) ----------
+// Stored in the Supabase table site_settings; environment variables are the fallback.
+const SETTING_KEYS = ["presentation_upload_link", "presentation_due_date"];
+
+async function getSettings() {
+  const settings = {
+    presentation_upload_link: process.env.PRESENTATION_UPLOAD_LINK || "",
+    presentation_due_date: process.env.PRESENTATION_DUE_DATE || ""
+  };
+  try {
+    const { data, error } = await supabase.from("site_settings").select("key, value").in("key", SETTING_KEYS);
+    if (!error) {
+      for (const row of data || []) {
+        if (row.value) settings[row.key] = row.value;
+      }
+    }
+  } catch {}
+  return settings;
+}
+
+app.get("/api/admin/me", requireAdmin, (req, res) => {
+  res.json({ id: req.admin.id, role: req.admin.role });
+});
+
+app.get("/api/admin/settings", requireAdmin, async (req, res) => {
+  res.json({ settings: await getSettings() });
+});
+
+app.post("/api/admin/settings", requireAdmin, allowRoles(), async (req, res) => {
+  const rows = SETTING_KEYS
+    .filter((key) => typeof req.body?.[key] === "string")
+    .map((key) => ({ key, value: req.body[key].trim().slice(0, 500), updated_at: new Date().toISOString() }));
+
+  const link = rows.find((r) => r.key === "presentation_upload_link")?.value;
+  if (link && !/^https:\/\//i.test(link)) {
+    return res.status(400).json({ error: "The upload link must start with https://" });
+  }
+
+  const { error } = await supabase.from("site_settings").upsert(rows);
+  if (error) {
+    return res.status(500).json({ error: reviewTableMissing(error) ? "The site_settings table is missing. Run supabase/setup.sql in Supabase." : error.message });
+  }
+  res.json({ ok: true, settings: await getSettings() });
+});
+
+// ---------- Presentation files ----------
+// Presenters upload slides to a shared folder (e.g. a Dropbox file request);
+// the link and due date come from the Settings tab.
+
+function isPresenter(registration) {
+  return registration.sub_role === "presenter" || !!registration.paper_title;
+}
+
+function buildPresentationBlock(registration, settings) {
+  const link = settings.presentation_upload_link;
+  const due = settings.presentation_due_date;
+  const surname = String(registration.name || "").trim().split(/\s+/).pop() || "Name";
+  const fileName = `${registration.id}_${surname.replace(/[^a-zA-Z0-9-]/g, "")}`;
+
+  return `
+      <div style="background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 12px; padding: 20px; margin: 24px 0;">
+        <p style="margin: 0 0 8px 0; font-weight: 700; color: #0e7490;">Upload your presentation file</p>
+        <p style="margin: 0 0 8px 0;">Please upload your presentation slides (PowerPoint or PDF)${due ? ` by <strong>${escapeHtml(due)}</strong>` : ""}.</p>
+        <p style="margin: 0 0 12px 0;">Name your file <strong>${escapeHtml(fileName)}</strong> (for example ${escapeHtml(fileName)}.pptx) so we can match it to your registration.</p>
+        ${link
+          ? `<a href="${escapeHtml(link)}" style="display: inline-block; background: #0e7490; color: #ffffff; padding: 12px 18px; border-radius: 999px; text-decoration: none; font-weight: 700;">Upload presentation</a>`
+          : `<p style="margin: 0; color: #b45309;">The upload link will be sent to you separately.</p>`}
+      </div>`;
+}
+
+async function markPresentationRequested(registrationId) {
+  try {
+    await supabase
+      .from("registrations")
+      .update({ presentation_requested_at: new Date().toISOString() })
+      .eq("id", registrationId);
+  } catch {}
+}
+
+app.post("/api/admin/registrations/:id/request-presentation", requireAdmin, SUBMISSIONS, async (req, res) => {
+  const { data: registration } = await supabase
+    .from("registrations")
+    .select("*")
+    .eq("id", req.params.id)
+    .maybeSingle();
+
+  if (!registration) {
+    return res.status(404).json({ error: "Registration not found." });
+  }
+
+  const settings = await getSettings();
+  if (!settings.presentation_upload_link) {
+    return res.status(400).json({ error: "Set the presentation upload link in the Settings tab first." });
+  }
+
+  const subject = `Please upload your presentation - ${registration.id} - Particles Without Borders 2027`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
+      <h1 style="color: #0e7490; margin: 0 0 16px 0;">Presentation file</h1>
+      <p>Dear <strong>${escapeHtml(registration.name)}</strong>,</p>
+      <p>Thank you for presenting at <strong>Particles Without Borders 2027</strong>. Your paper is <strong>"${escapeHtml(registration.paper_title || "")}"</strong> (${escapeHtml(registration.id)}).</p>
+      ${buildPresentationBlock(registration, settings)}
+      <p>If you have already uploaded your file, you can ignore this email.</p>
+      <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
+    </div>`;
+
+  try {
+    await sendEmail({ to: registration.email, subject, html });
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "sent" });
+  } catch (err) {
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "failed" });
+    return res.status(500).json({ error: err.message || "Email failed" });
+  }
+
+  await markPresentationRequested(registration.id);
+  res.json({ ok: true, emailContent: { subject, html } });
+});
+
+// ---------- Payments ----------
+
+app.post("/api/admin/registrations/:id/payment", requireAdmin, FINANCE, async (req, res) => {
+  const paid = req.body?.paid !== false;
+  const sendReceipt = paid && req.body?.sendReceipt !== false;
+
+  const { data: registration } = await supabase
+    .from("registrations")
+    .select("*")
+    .eq("id", req.params.id)
+    .maybeSingle();
+
+  if (!registration) {
+    return res.status(404).json({ error: "Registration not found." });
+  }
+
+  const newStatus = paid ? "Paid" : (registration.invoice_sent ? "Invoice Sent" : "Pending");
+  const { error } = await supabase
+    .from("registrations")
+    .update({ payment_status: newStatus })
+    .eq("id", registration.id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  if (!sendReceipt) {
+    return res.json({ ok: true, paymentStatus: newStatus });
+  }
+
+  const { data: invoice } = await supabase
+    .from("invoices")
+    .select("*")
+    .eq("registration_id", registration.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const amount = invoice?.amount ?? getInvoiceAmount(registration.category);
+  const subject = `Payment received - ${registration.id} - Particles Without Borders 2027`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
+      <h1 style="color: #0e7490; margin: 0 0 16px 0;">Payment received</h1>
+      <p>Dear <strong>${escapeHtml(registration.name)}</strong>,</p>
+      <p>We have received your registration payment for <strong>Particles Without Borders 2027</strong>. Thank you.</p>
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; margin: 24px 0;">
+        <p style="margin: 0 0 8px 0;"><strong>Registration ID:</strong> ${escapeHtml(registration.id)}</p>
+        ${invoice?.id || registration.invoice_id ? `<p style="margin: 0 0 8px 0;"><strong>Invoice ID:</strong> ${escapeHtml(invoice?.id || registration.invoice_id)}</p>` : ""}
+        <p style="margin: 0 0 8px 0;"><strong>Category:</strong> ${escapeHtml(registration.category)}</p>
+        ${amount ? `<p style="margin: 0 0 8px 0;"><strong>Amount:</strong> MYR ${Number(amount).toFixed(2)}</p>` : ""}
+        <p style="margin: 0;"><strong>Date:</strong> ${escapeHtml(new Date().toLocaleDateString("en-MY", { year: "numeric", month: "long", day: "numeric" }))}</p>
+      </div>
+      <p>Please keep this email as your payment confirmation.</p>
+      <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
+    </div>`;
+
+  try {
+    await sendEmail({ to: registration.email, subject, html });
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "sent" });
+  } catch (err) {
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "failed" });
+    return res.status(500).json({ error: `Marked as paid, but the receipt email failed: ${err.message}` });
+  }
+
+  res.json({ ok: true, paymentStatus: newStatus, emailContent: { subject, html } });
+});
 
 // ---------- Abstract review ----------
 // Tables: reviewers, review_assignments (see supabase/setup.sql).
@@ -1120,7 +1342,7 @@ app.post("/api/reviewer/assignments/:id/review", requireReviewer, async (req, re
 
 // --- Admin side of reviewing ---
 
-app.get("/api/admin/reviewers", requireAdmin, async (req, res) => {
+app.get("/api/admin/reviewers", requireAdmin, SUBMISSIONS, async (req, res) => {
   const [{ data: reviewers, error }, { data: assignments, error: assignmentError }] = await Promise.all([
     supabase.from("reviewers").select("*").order("created_at", { ascending: false }),
     supabase.from("review_assignments").select("*").order("assigned_at", { ascending: true })
@@ -1134,7 +1356,7 @@ app.get("/api/admin/reviewers", requireAdmin, async (req, res) => {
   res.json({ ok: true, reviewers: (reviewers || []).map(publicReviewer), assignments: assignments || [] });
 });
 
-app.post("/api/admin/reviewers/:id/active", requireAdmin, async (req, res) => {
+app.post("/api/admin/reviewers/:id/active", requireAdmin, SUBMISSIONS, async (req, res) => {
   const { error } = await supabase
     .from("reviewers")
     .update({ active: !!req.body?.active })
@@ -1146,7 +1368,7 @@ app.post("/api/admin/reviewers/:id/active", requireAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/admin/registrations/:id/assign-reviewer", requireAdmin, async (req, res) => {
+app.post("/api/admin/registrations/:id/assign-reviewer", requireAdmin, SUBMISSIONS, async (req, res) => {
   const reviewerId = req.body?.reviewerId;
 
   const [{ data: registration }, { data: reviewer }] = await Promise.all([
@@ -1199,7 +1421,7 @@ app.post("/api/admin/registrations/:id/assign-reviewer", requireAdmin, async (re
   res.json({ ok: true, emailSent });
 });
 
-app.post("/api/admin/assignments/:id/remove", requireAdmin, async (req, res) => {
+app.post("/api/admin/assignments/:id/remove", requireAdmin, SUBMISSIONS, async (req, res) => {
   const { error } = await supabase.from("review_assignments").delete().eq("id", req.params.id);
   if (error) {
     return res.status(500).json({ error: error.message });
@@ -1207,7 +1429,7 @@ app.post("/api/admin/assignments/:id/remove", requireAdmin, async (req, res) => 
   res.json({ ok: true });
 });
 
-app.post("/api/admin/registrations/:id/send-reviews", requireAdmin, async (req, res) => {
+app.post("/api/admin/registrations/:id/send-reviews", requireAdmin, SUBMISSIONS, async (req, res) => {
   const { data: registration } = await supabase
     .from("registrations")
     .select("*")
@@ -1333,7 +1555,7 @@ app.get("/api/visits/count", async (req, res) => {
   res.json({ totalVisits: inMemoryVisitCount || 1 });
 });
 
-app.get("/api/admin/visits", requireAdmin, async (req, res) => {
+app.get("/api/admin/visits", requireAdmin, SUBMISSIONS, async (req, res) => {
   let visits = [];
   let tableExists = true;
   let totalCount = 0;

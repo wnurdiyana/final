@@ -55,3 +55,14 @@ CREATE TABLE IF NOT EXISTS review_assignments (
 );
 CREATE INDEX IF NOT EXISTS idx_review_assignments_registration ON review_assignments(registration_id);
 ALTER TABLE review_assignments ENABLE ROW LEVEL SECURITY;
+
+-- Settings edited in the admin dashboard (presentation upload link, due date).
+CREATE TABLE IF NOT EXISTS site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+ALTER TABLE site_settings ENABLE ROW LEVEL SECURITY;
+
+-- When the presenter was last asked to upload their presentation file.
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS presentation_requested_at TIMESTAMPTZ;
