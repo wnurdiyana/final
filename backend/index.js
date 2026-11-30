@@ -34,8 +34,24 @@ app.use(express.json({ limit: "15mb" }));
 
 const ABSTRACT_BUCKET = "abstracts";
 
-function generateRegistrationId() {
-  return `PWB-${new Date().getFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+// Registration IDs look like PWB26-001, PWB26-002, ... (two-digit year + running number).
+async function generateRegistrationId() {
+  const prefix = `PWB${String(new Date().getFullYear()).slice(-2)}-`;
+  const { data, error } = await supabase
+    .from("registrations")
+    .select("id")
+    .like("id", `${prefix}%`);
+
+  if (error) {
+    throw error;
+  }
+
+  const highest = (data || []).reduce((max, row) => {
+    const number = Number(String(row.id).slice(prefix.length));
+    return Number.isInteger(number) && number > max ? number : max;
+  }, 0);
+
+  return `${prefix}${String(highest + 1).padStart(3, "0")}`;
 }
 
 function escapeHtml(value = "") {
@@ -512,7 +528,7 @@ app.post("/api/registrations", async (req, res) => {
     return res.status(400).json({ error: "name, email and category are required." });
   }
 
-  const id = generateRegistrationId();
+  let id;
   try {
     const { data: existingRegistration, error: existingRegistrationError } = await supabase
       .from("registrations")
@@ -558,11 +574,9 @@ app.post("/api/registrations", async (req, res) => {
       });
     }
 
+    id = await generateRegistrationId();
     const abstractPath = await uploadAbstractFile(id, abstractFile);
-
-    const { error: dbError } = await supabase
-      .from("registrations")
-      .insert({
+    const registrationRow = {
         id,
         name,
         email,
@@ -579,7 +593,17 @@ app.post("/api/registrations", async (req, res) => {
         payment_status: paymentStatus || "Pending",
         abstract_file: abstractPath || abstractFile?.name || null,
         student_id_file: studentIdFile
-      });
+      };
+
+    // Two people registering at the same moment could get the same number;
+    // if so, take the next free number and try again.
+    let dbError = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      ({ error: dbError } = await supabase.from("registrations").insert(registrationRow));
+      if (dbError?.code !== "23505") break;
+      id = await generateRegistrationId();
+      registrationRow.id = id;
+    }
 
     if (dbError) {
       throw dbError;
@@ -819,6 +843,429 @@ function parseUserAgent(ua = "") {
 
   return { device, browser, os };
 }
+
+// ---------- Abstract review ----------
+// Tables: reviewers, review_assignments (see supabase/setup.sql).
+// Reviewers sign in with email + password and only ever see the abstracts
+// assigned to them, without the author's name, email or affiliation.
+
+const REVIEW_RECOMMENDATIONS = [
+  "Accept",
+  "Accept with minor revisions",
+  "Major revisions required",
+  "Reject"
+];
+const REVIEWER_SESSION_DAYS = 7;
+
+function publicReviewer(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    affiliation: row.affiliation,
+    expertise: row.expertise,
+    active: row.active !== false,
+    created_at: row.created_at
+  };
+}
+
+function reviewerFingerprint(row) {
+  return crypto.createHash("sha256").update(`${row.id}:${row.password_hash}`).digest("hex").slice(0, 16);
+}
+
+function createReviewerToken(row) {
+  const payload = Buffer.from(JSON.stringify({
+    t: "reviewer",
+    r: row.id,
+    e: Date.now() + REVIEWER_SESSION_DAYS * 24 * 60 * 60 * 1000,
+    f: reviewerFingerprint(row)
+  })).toString("base64url");
+  return `${payload}.${signResetPayload(payload)}`;
+}
+
+async function requireReviewer(req, res, next) {
+  const token = req.headers.authorization?.replace(/^Bearer\s+/i, "") || "";
+  const [payload, signature] = token.split(".");
+
+  if (!payload || !signature || !getResetSecret() || !safeEqual(signResetPayload(payload), signature)) {
+    return res.status(401).json({ error: "Please sign in again." });
+  }
+
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return res.status(401).json({ error: "Please sign in again." });
+  }
+
+  if (data?.t !== "reviewer" || typeof data.e !== "number" || Date.now() > data.e) {
+    return res.status(401).json({ error: "Your session has expired. Please sign in again." });
+  }
+
+  const { data: reviewer } = await supabase.from("reviewers").select("*").eq("id", data.r).maybeSingle();
+
+  if (!reviewer || reviewer.active === false || reviewerFingerprint(reviewer) !== data.f) {
+    return res.status(401).json({ error: "Please sign in again." });
+  }
+
+  req.reviewer = reviewer;
+  next();
+}
+
+async function notifyAdmins(subject, html) {
+  const recipients = [...new Set(getAdminEmails().values())];
+  if (recipients.length === 0) return;
+  try {
+    await sendEmail({ to: recipients, subject, html });
+  } catch (err) {
+    console.error("Admin notification failed:", err);
+  }
+}
+
+function reviewTableMissing(error) {
+  return error && /relation .*does not exist|schema cache/i.test(error.message || "");
+}
+
+const REVIEW_SETUP_MESSAGE = "The reviewer tables are not set up yet. Run the reviewer setup SQL in Supabase.";
+
+// --- Reviewer account ---
+
+app.post("/api/reviewer/register", async (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+  const affiliation = String(req.body?.affiliation || "").trim();
+  const expertise = String(req.body?.expertise || "").trim();
+
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: "Name, email and password are required." });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: "Please enter a valid email address." });
+  }
+  if (password.length < 8) {
+    return res.status(400).json({ error: "The password must be at least 8 characters long." });
+  }
+
+  const { data: reviewer, error } = await supabase
+    .from("reviewers")
+    .insert({ name, email, affiliation, expertise, password_hash: hashPassword(password) })
+    .select("*")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "This email is already registered. Please sign in instead." });
+    }
+    console.error("Reviewer registration failed:", error);
+    return res.status(500).json({ error: reviewTableMissing(error) ? REVIEW_SETUP_MESSAGE : "Registration failed. Please try again." });
+  }
+
+  await notifyAdmins(
+    `New reviewer registered: ${name}`,
+    `<div style="font-family: Arial, sans-serif;"><p>A new reviewer has registered on the Particles Without Borders website:</p>
+      <p><strong>${escapeHtml(name)}</strong> (${escapeHtml(email)})<br/>${escapeHtml(affiliation || "—")}<br/>Expertise: ${escapeHtml(expertise || "—")}</p>
+      <p>You can now assign abstracts to this reviewer from the admin dashboard.</p></div>`
+  );
+
+  res.json({ ok: true, token: createReviewerToken(reviewer), reviewer: publicReviewer(reviewer) });
+});
+
+app.post("/api/reviewer/login", async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  const password = String(req.body?.password || "");
+
+  const { data: reviewer, error } = await supabase.from("reviewers").select("*").eq("email", email).maybeSingle();
+
+  if (error && reviewTableMissing(error)) {
+    return res.status(500).json({ error: REVIEW_SETUP_MESSAGE });
+  }
+  if (!reviewer || !verifyPasswordHash(password, reviewer.password_hash)) {
+    return res.status(401).json({ error: "Incorrect email or password." });
+  }
+  if (reviewer.active === false) {
+    return res.status(403).json({ error: "This reviewer account has been disabled. Please contact the secretariat." });
+  }
+
+  res.json({ ok: true, token: createReviewerToken(reviewer), reviewer: publicReviewer(reviewer) });
+});
+
+app.get("/api/reviewer/assignments", requireReviewer, async (req, res) => {
+  const { data: assignments, error } = await supabase
+    .from("review_assignments")
+    .select("*")
+    .eq("reviewer_id", req.reviewer.id)
+    .order("assigned_at", { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  const ids = [...new Set((assignments || []).map((a) => a.registration_id))];
+  let papers = [];
+  if (ids.length) {
+    const { data } = await supabase
+      .from("registrations")
+      .select("id, paper_title, theme, keywords, category, abstract_file")
+      .in("id", ids);
+    papers = data || [];
+  }
+  const paperById = new Map(papers.map((p) => [p.id, p]));
+
+  res.json({
+    reviewer: publicReviewer(req.reviewer),
+    recommendations: REVIEW_RECOMMENDATIONS,
+    assignments: (assignments || []).map((a) => {
+      const paper = paperById.get(a.registration_id) || {};
+      return {
+        id: a.id,
+        status: a.status,
+        recommendation: a.recommendation,
+        comments_to_author: a.comments_to_author,
+        comments_to_organizer: a.comments_to_organizer,
+        assigned_at: a.assigned_at,
+        submitted_at: a.submitted_at,
+        paper: {
+          reference: paper.id || a.registration_id,
+          title: paper.paper_title || "(no title)",
+          theme: paper.theme || "",
+          keywords: paper.keywords || "",
+          has_file: !!paper.abstract_file
+        }
+      };
+    })
+  });
+});
+
+async function getOwnAssignment(req, res) {
+  const { data: assignment } = await supabase
+    .from("review_assignments")
+    .select("*")
+    .eq("id", req.params.id)
+    .eq("reviewer_id", req.reviewer.id)
+    .maybeSingle();
+
+  if (!assignment) {
+    res.status(404).json({ error: "This abstract is not assigned to you." });
+    return null;
+  }
+  return assignment;
+}
+
+app.get("/api/reviewer/assignments/:id/abstract", requireReviewer, async (req, res) => {
+  const assignment = await getOwnAssignment(req, res);
+  if (!assignment) return;
+
+  const { data: registration } = await supabase
+    .from("registrations")
+    .select("abstract_file")
+    .eq("id", assignment.registration_id)
+    .maybeSingle();
+
+  if (!registration?.abstract_file) {
+    return res.status(404).json({ error: "No abstract file was uploaded for this submission." });
+  }
+
+  const { data, error } = await supabase.storage
+    .from(ABSTRACT_BUCKET)
+    .createSignedUrl(registration.abstract_file, 60 * 10);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  res.json({ url: data.signedUrl });
+});
+
+app.post("/api/reviewer/assignments/:id/review", requireReviewer, async (req, res) => {
+  const assignment = await getOwnAssignment(req, res);
+  if (!assignment) return;
+
+  const recommendation = String(req.body?.recommendation || "");
+  const commentsToAuthor = String(req.body?.commentsToAuthor || "").trim().slice(0, 10000);
+  const commentsToOrganizer = String(req.body?.commentsToOrganizer || "").trim().slice(0, 5000);
+
+  if (!REVIEW_RECOMMENDATIONS.includes(recommendation)) {
+    return res.status(400).json({ error: "Please choose a recommendation." });
+  }
+  if (!commentsToAuthor) {
+    return res.status(400).json({ error: "Please write your comments and suggestions for the author." });
+  }
+
+  const { error } = await supabase
+    .from("review_assignments")
+    .update({
+      status: "Submitted",
+      recommendation,
+      comments_to_author: commentsToAuthor,
+      comments_to_organizer: commentsToOrganizer,
+      submitted_at: new Date().toISOString()
+    })
+    .eq("id", assignment.id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  await notifyAdmins(
+    `Review submitted for ${assignment.registration_id}`,
+    `<div style="font-family: Arial, sans-serif;"><p><strong>${escapeHtml(req.reviewer.name)}</strong> submitted a review for <strong>${escapeHtml(assignment.registration_id)}</strong>.</p>
+      <p>Recommendation: <strong>${escapeHtml(recommendation)}</strong></p>
+      <p>Open the admin dashboard to read it and send the suggestions to the author.</p></div>`
+  );
+
+  res.json({ ok: true });
+});
+
+// --- Admin side of reviewing ---
+
+app.get("/api/admin/reviewers", requireAdmin, async (req, res) => {
+  const [{ data: reviewers, error }, { data: assignments, error: assignmentError }] = await Promise.all([
+    supabase.from("reviewers").select("*").order("created_at", { ascending: false }),
+    supabase.from("review_assignments").select("*").order("assigned_at", { ascending: true })
+  ]);
+
+  if (error || assignmentError) {
+    const err = error || assignmentError;
+    return res.json({ ok: false, setupNeeded: reviewTableMissing(err), error: err.message, reviewers: [], assignments: [] });
+  }
+
+  res.json({ ok: true, reviewers: (reviewers || []).map(publicReviewer), assignments: assignments || [] });
+});
+
+app.post("/api/admin/reviewers/:id/active", requireAdmin, async (req, res) => {
+  const { error } = await supabase
+    .from("reviewers")
+    .update({ active: !!req.body?.active })
+    .eq("id", req.params.id);
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+  res.json({ ok: true });
+});
+
+app.post("/api/admin/registrations/:id/assign-reviewer", requireAdmin, async (req, res) => {
+  const reviewerId = req.body?.reviewerId;
+
+  const [{ data: registration }, { data: reviewer }] = await Promise.all([
+    supabase.from("registrations").select("id, paper_title").eq("id", req.params.id).maybeSingle(),
+    supabase.from("reviewers").select("*").eq("id", reviewerId).maybeSingle()
+  ]);
+
+  if (!registration) {
+    return res.status(404).json({ error: "Registration not found." });
+  }
+  if (!reviewer || reviewer.active === false) {
+    return res.status(400).json({ error: "Please choose an active reviewer." });
+  }
+
+  const { error } = await supabase
+    .from("review_assignments")
+    .insert({ registration_id: registration.id, reviewer_id: reviewer.id, status: "Assigned" });
+
+  if (error) {
+    if (error.code === "23505") {
+      return res.status(409).json({ error: "This abstract is already assigned to that reviewer." });
+    }
+    return res.status(500).json({ error: error.message });
+  }
+
+  const reviewerLink = `${getSiteUrl(req)}/reviewer`;
+  const subject = `New abstract to review: ${registration.id}`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
+      <h1 style="color: #0e7490; margin: 0 0 16px 0;">Abstract review request</h1>
+      <p>Dear <strong>${escapeHtml(reviewer.name)}</strong>,</p>
+      <p>You have been assigned a new abstract to review for <strong>Particles Without Borders 2027</strong>:</p>
+      <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; margin: 24px 0;">
+        <p style="margin: 0 0 8px 0;"><strong>Reference:</strong> ${escapeHtml(registration.id)}</p>
+        <p style="margin: 0;"><strong>Title:</strong> ${escapeHtml(registration.paper_title || "—")}</p>
+      </div>
+      <p><a href="${escapeHtml(reviewerLink)}" style="display: inline-block; background: #0e7490; color: #ffffff; padding: 12px 18px; border-radius: 999px; text-decoration: none; font-weight: 700;">Open reviewer dashboard</a></p>
+      <p>Thank you for your support.</p>
+    </div>`;
+
+  let emailSent = true;
+  try {
+    await sendEmail({ to: reviewer.email, subject, html });
+  } catch (err) {
+    emailSent = false;
+    console.error("Reviewer assignment email failed:", err);
+  }
+  await logEmail({ registrationId: registration.id, to: reviewer.email, subject, status: emailSent ? "sent" : "failed" });
+
+  res.json({ ok: true, emailSent });
+});
+
+app.post("/api/admin/assignments/:id/remove", requireAdmin, async (req, res) => {
+  const { error } = await supabase.from("review_assignments").delete().eq("id", req.params.id);
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+  res.json({ ok: true });
+});
+
+app.post("/api/admin/registrations/:id/send-reviews", requireAdmin, async (req, res) => {
+  const { data: registration } = await supabase
+    .from("registrations")
+    .select("*")
+    .eq("id", req.params.id)
+    .maybeSingle();
+
+  if (!registration) {
+    return res.status(404).json({ error: "Registration not found." });
+  }
+
+  const { data: reviews, error } = await supabase
+    .from("review_assignments")
+    .select("*")
+    .eq("registration_id", registration.id)
+    .eq("status", "Submitted")
+    .order("submitted_at", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+  if (!reviews?.length) {
+    return res.status(400).json({ error: "There are no submitted reviews for this abstract yet." });
+  }
+
+  const note = String(req.body?.note || "").trim();
+  const reviewBlocks = reviews.map((review, index) => `
+    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; margin: 16px 0;">
+      <p style="margin: 0 0 8px 0;"><strong>Reviewer ${index + 1}</strong></p>
+      <p style="margin: 0 0 8px 0;"><strong>Recommendation:</strong> ${escapeHtml(review.recommendation || "—")}</p>
+      <p style="margin: 0; white-space: pre-wrap;">${escapeHtml(review.comments_to_author || "")}</p>
+    </div>`).join("");
+
+  const subject = `Reviewer comments for ${registration.id} - Particles Without Borders 2027`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
+      <h1 style="color: #0e7490; margin: 0 0 16px 0;">Reviewer comments</h1>
+      <p>Dear <strong>${escapeHtml(registration.name)}</strong>,</p>
+      <p>Your abstract <strong>"${escapeHtml(registration.paper_title || "")}"</strong> (${escapeHtml(registration.id)}) has been reviewed. The reviewers' comments and suggestions are below.</p>
+      ${note ? `<p style="white-space: pre-wrap;">${escapeHtml(note)}</p>` : ""}
+      ${reviewBlocks}
+      <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
+    </div>`;
+
+  try {
+    await sendEmail({ to: registration.email, subject, html });
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "sent" });
+  } catch (err) {
+    await logEmail({ registrationId: registration.id, to: registration.email, subject, status: "failed" });
+    return res.status(500).json({ error: err.message || "Email failed" });
+  }
+
+  await supabase
+    .from("review_assignments")
+    .update({ sent_to_author_at: new Date().toISOString() })
+    .in("id", reviews.map((r) => r.id));
+
+  res.json({ ok: true, emailContent: { subject, html } });
+});
 
 app.post("/api/visits", async (req, res) => {
   try {

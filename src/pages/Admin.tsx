@@ -28,6 +28,29 @@ type Reg = {
 
 type EmailPreview = { subject: string; html: string } | null;
 
+type ReviewerRow = {
+  id: number;
+  name: string;
+  email: string;
+  affiliation?: string;
+  expertise?: string;
+  active: boolean;
+  created_at: string;
+};
+
+type AssignmentRow = {
+  id: number;
+  registration_id: string;
+  reviewer_id: number;
+  status: string;
+  recommendation: string | null;
+  comments_to_author: string | null;
+  comments_to_organizer: string | null;
+  assigned_at: string;
+  submitted_at: string | null;
+  sent_to_author_at: string | null;
+};
+
 type VisitRecord = {
   id?: number | string;
   visitor_id?: string;
@@ -225,6 +248,255 @@ function RowActions({
   );
 }
 
+function ReviewPanel({
+  reg,
+  reviewers,
+  assignments,
+  token,
+  onChange,
+  onPreview,
+}: {
+  reg: Reg;
+  reviewers: ReviewerRow[];
+  assignments: AssignmentRow[];
+  token: string;
+  onChange: () => void;
+  onPreview: (p: EmailPreview) => void;
+}) {
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState("");
+  const mine = assignments.filter((a) => a.registration_id === reg.id);
+  const reviewerById = new Map(reviewers.map((r) => [r.id, r]));
+  const available = reviewers.filter((r) => r.active && !mine.some((a) => a.reviewer_id === r.id));
+  const submittedCount = mine.filter((a) => a.status === "Submitted").length;
+
+  async function post(path: string, body: object, key: string) {
+    setBusy(key);
+    try {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Request failed");
+      return data;
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Request failed");
+      return null;
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function assign() {
+    if (!selected) return;
+    const data = await post(`/api/admin/registrations/${reg.id}/assign-reviewer`, { reviewerId: Number(selected) }, "assign");
+    if (data) {
+      if (data.emailSent === false) alert("Assigned, but the email to the reviewer could not be sent.");
+      setSelected("");
+      onChange();
+    }
+  }
+
+  async function remove(a: AssignmentRow) {
+    const name = reviewerById.get(a.reviewer_id)?.name ?? "this reviewer";
+    if (!confirm(`Remove ${name} from this abstract?${a.status === "Submitted" ? " Their submitted review will be deleted." : ""}`)) return;
+    if (await post(`/api/admin/assignments/${a.id}/remove`, {}, `remove-${a.id}`)) onChange();
+  }
+
+  async function sendToAuthor() {
+    const note = prompt(
+      `Send ${submittedCount} review(s) to ${reg.email}? Reviewer names are not included.\n\nOptional message to add at the top (leave empty for none):`,
+      ""
+    );
+    if (note === null) return;
+    const data = await post(`/api/admin/registrations/${reg.id}/send-reviews`, { note }, "send");
+    if (data) {
+      onPreview(data.emailContent ?? null);
+      onChange();
+    }
+  }
+
+  return (
+    <div className="mt-5 pt-5 border-t border-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+          Abstract review ({submittedCount}/{mine.length} submitted)
+        </div>
+        {submittedCount > 0 && (
+          <button
+            disabled={!!busy}
+            onClick={sendToAuthor}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50"
+          >
+            {busy === "send" ? "Sending…" : "Send reviewer suggestions to author"}
+          </button>
+        )}
+      </div>
+
+      {mine.length === 0 && <p className="text-sm text-muted-foreground mb-3">Not assigned to any reviewer yet.</p>}
+
+      <div className="space-y-3">
+        {mine.map((a) => {
+          const r = reviewerById.get(a.reviewer_id);
+          return (
+            <div key={a.id} className="bg-white rounded-xl border border-slate-200 p-4 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold">{r?.name ?? `Reviewer #${a.reviewer_id}`}</div>
+                  <div className="text-xs text-muted-foreground">{r?.email}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                    a.status === "Submitted" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+                  }`}>
+                    {a.status === "Submitted" ? "Submitted" : "Awaiting review"}
+                  </span>
+                  {a.sent_to_author_at && (
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-100 text-sky-700">Sent to author</span>
+                  )}
+                  <button
+                    disabled={!!busy}
+                    onClick={() => remove(a)}
+                    className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+              {a.status === "Submitted" && (
+                <div className="mt-3 space-y-2">
+                  <div><span className="text-muted-foreground">Recommendation:</span> <strong>{a.recommendation}</strong></div>
+                  <div>
+                    <div className="text-muted-foreground">Suggestions for the author:</div>
+                    <p className="whitespace-pre-wrap">{a.comments_to_author}</p>
+                  </div>
+                  {a.comments_to_organizer && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      <div className="text-amber-800 text-xs font-semibold">Confidential note to organisers</div>
+                      <p className="whitespace-pre-wrap">{a.comments_to_organizer}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mt-4">
+        <select
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+          className="px-3 py-2 rounded-lg border border-input bg-white text-sm max-w-full"
+        >
+          <option value="">
+            {reviewers.length === 0 ? "No reviewers registered yet" : available.length === 0 ? "All reviewers already assigned" : "Choose a reviewer…"}
+          </option>
+          {available.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.name}{r.expertise ? ` — ${r.expertise}` : ""}
+            </option>
+          ))}
+        </select>
+        <button
+          disabled={!selected || !!busy}
+          onClick={assign}
+          className="px-4 py-2 rounded-lg text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        >
+          {busy === "assign" ? "Assigning…" : "Assign & email reviewer"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ReviewersTab({
+  reviewers,
+  assignments,
+  setupNeeded,
+  token,
+  onChange,
+}: {
+  reviewers: ReviewerRow[];
+  assignments: AssignmentRow[];
+  setupNeeded: boolean;
+  token: string;
+  onChange: () => void;
+}) {
+  async function toggle(r: ReviewerRow) {
+    if (r.active && !confirm(`Disable ${r.name}? They will no longer be able to sign in.`)) return;
+    const res = await fetch(`/api/admin/reviewers/${r.id}/active`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ active: !r.active }),
+    });
+    if (!res.ok) alert("Could not update the reviewer.");
+    onChange();
+  }
+
+  const reviewerLink = `${window.location.origin}/reviewer`;
+
+  return (
+    <div className="space-y-6">
+      {setupNeeded && (
+        <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+          The reviewer tables are not set up in Supabase yet. Run the SQL in <code>supabase/setup.sql</code> (in the website code) in the Supabase SQL Editor, then refresh this page.
+        </div>
+      )}
+      <div className="p-5 rounded-2xl bg-white border border-cyan-100 text-sm">
+        Reviewers register and sign in at{" "}
+        <a href={reviewerLink} target="_blank" rel="noreferrer" className="text-primary font-semibold hover:underline break-all">{reviewerLink}</a>.
+        Share this link with the people you invite to review. Once they have registered, assign abstracts to them from each registration's details in the Registrations tab.
+      </div>
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 border-b border-slate-200">
+            <tr>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Reviewer</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Expertise</th>
+              <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Reviews</th>
+              <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reviewers.length === 0 && (
+              <tr><td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">No reviewers have registered yet.</td></tr>
+            )}
+            {reviewers.map((r) => {
+              const theirs = assignments.filter((a) => a.reviewer_id === r.id);
+              const done = theirs.filter((a) => a.status === "Submitted").length;
+              return (
+                <tr key={r.id} className="border-b border-slate-100 last:border-0">
+                  <td className="px-4 py-3">
+                    <div className="font-semibold">{r.name}</div>
+                    <div className="text-xs text-muted-foreground">{r.email}</div>
+                    {r.affiliation && <div className="text-xs text-muted-foreground">{r.affiliation}</div>}
+                  </td>
+                  <td className="px-4 py-3">{r.expertise || "—"}</td>
+                  <td className="px-4 py-3 whitespace-nowrap">{done} of {theirs.length} done</td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      onClick={() => toggle(r)}
+                      className={`text-xs font-semibold px-3 py-1 rounded-full ${
+                        r.active ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-slate-200 text-slate-600 hover:bg-slate-300"
+                      }`}
+                      title={r.active ? "Click to disable" : "Click to enable"}
+                    >
+                      {r.active ? "Active" : "Disabled"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
   return (
     <div className="bg-white rounded-2xl border border-cyan-100 shadow-sm px-6 py-5">
@@ -255,7 +527,10 @@ export default function Admin() {
   const [emailPreview, setEmailPreview] = useState<EmailPreview>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
-  const [activeTab, setActiveTab] = useState<"registrations" | "visitors">("registrations");
+  const [activeTab, setActiveTab] = useState<"registrations" | "reviewers" | "visitors">("registrations");
+  const [reviewers, setReviewers] = useState<ReviewerRow[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [reviewSetupNeeded, setReviewSetupNeeded] = useState(false);
   const [visitorStats, setVisitorStats] = useState<VisitorAnalytics | null>(null);
   const [loadingVisits, setLoadingVisits] = useState(false);
   const [visitSearch, setVisitSearch] = useState("");
@@ -275,6 +550,19 @@ export default function Admin() {
     } finally {
       setLoadingVisits(false);
     }
+  }, []);
+
+  const fetchReviewers = useCallback(async (tok: string) => {
+    try {
+      const res = await fetch("/api/admin/reviewers", {
+        headers: { Authorization: `Bearer ${tok}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setReviewers(data.reviewers ?? []);
+      setAssignments(data.assignments ?? []);
+      setReviewSetupNeeded(!!data.setupNeeded);
+    } catch {}
   }, []);
 
   const fetchRegs = useCallback(async (tok: string) => {
@@ -304,8 +592,9 @@ export default function Admin() {
     if (token) {
       fetchRegs(token);
       fetchVisits(token);
+      fetchReviewers(token);
     }
-  }, [token, fetchRegs, fetchVisits]);
+  }, [token, fetchRegs, fetchVisits, fetchReviewers]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -315,6 +604,7 @@ export default function Admin() {
     setToken(adminToken);
     await fetchRegs(adminToken);
     await fetchVisits(adminToken);
+    await fetchReviewers(adminToken);
   }
   function switchAuthMode(mode: "login" | "forgot" | "reset") {
     setAuthMode(mode);
@@ -599,7 +889,7 @@ export default function Admin() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 gap-2">
+        <div className="flex border-b border-slate-200 gap-2 overflow-x-auto whitespace-nowrap">
           <button
             onClick={() => setActiveTab("registrations")}
             className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
@@ -616,6 +906,21 @@ export default function Admin() {
               activeTab === "registrations" ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-600"
             }`}>
               {counts.all}
+            </span>
+          </button>
+          <button
+            onClick={() => setActiveTab("reviewers")}
+            className={`flex items-center gap-2 px-5 py-3 font-semibold text-sm border-b-2 transition-all -mb-[1px] ${
+              activeTab === "reviewers"
+                ? "border-primary text-primary"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            Reviewers
+            <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${
+              activeTab === "reviewers" ? "bg-primary/10 text-primary" : "bg-slate-100 text-slate-600"
+            }`}>
+              {reviewers.length}
             </span>
           </button>
           <button
@@ -816,6 +1121,16 @@ export default function Admin() {
                                 <div><span className="text-muted-foreground">Registered:</span> {new Date(reg.created_at).toLocaleString()}</div>
                               </div>
                             </div>
+                            {(reg.sub_role === "presenter" || reg.paper_title || reg.abstract_file) && (
+                              <ReviewPanel
+                                reg={reg}
+                                reviewers={reviewers}
+                                assignments={assignments}
+                                token={token}
+                                onChange={() => fetchReviewers(token)}
+                                onPreview={setEmailPreview}
+                              />
+                            )}
                           </td>
                         </tr>
                       )}
@@ -831,6 +1146,14 @@ export default function Admin() {
           </div>
         </div>
       </div>
+    ) : activeTab === "reviewers" ? (
+      <ReviewersTab
+        reviewers={reviewers}
+        assignments={assignments}
+        setupNeeded={reviewSetupNeeded}
+        token={token}
+        onChange={() => fetchReviewers(token)}
+      />
     ) : (
       /* Visitors & Traffic Tab */
       <div className="space-y-8">

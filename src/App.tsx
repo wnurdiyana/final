@@ -4,6 +4,7 @@ import CallForPapers from "./pages/CallForPapers";
 import Organizer from "./pages/Organizer";
 import Programme from "./pages/Programme";
 import Admin from "./pages/Admin";
+import Reviewer from "./pages/Reviewer";
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
       <Route path="/organizer" component={Organizer} />
       <Route path="/programme" component={Programme} />
       <Route path="/admin" component={Admin} />
+      <Route path="/reviewer" component={Reviewer} />
       <Route>
         <div className="min-h-screen flex items-center justify-center text-foreground">
           <div className="text-center">
