@@ -24,6 +24,7 @@ type Reg = {
   invoice_sent: boolean;
   decision_sent: boolean;
   presentation_requested_at?: string | null;
+  presentation_received_at?: string | null;
   created_at: string;
 };
 
@@ -249,6 +250,25 @@ function RowActions({
             : reg.presentation_requested_at
             ? "Remind: upload slides"
             : "Request presentation"}
+        </button>
+      )}
+      {isAcceptedPresenter && (
+        <button
+          disabled={!!loading}
+          onClick={() => {
+            const received = !reg.presentation_received_at;
+            if (confirm(received ? `Confirm the slides from ${reg.name} are in Dropbox?` : "Mark the slides as NOT received?")) {
+              callApi(`/api/admin/registrations/${reg.id}/presentation-received`, { received });
+            }
+          }}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors ${
+            reg.presentation_received_at
+              ? "bg-violet-600 text-white hover:bg-violet-700"
+              : "bg-white text-violet-700 border border-violet-200 hover:bg-violet-50"
+          }`}
+          title={reg.presentation_received_at ? "Click to undo" : "Tick when the file is in Dropbox"}
+        >
+          {reg.presentation_received_at ? "Slides received ✓" : "Slides received?"}
         </button>
       )}
       </>)}
@@ -839,6 +859,33 @@ export default function Admin() {
   }
 
 
+  const [exporting, setExporting] = useState(false);
+
+  async function downloadExcel() {
+    setExporting(true);
+    try {
+      const res = await fetch("/api/admin/export", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Download failed");
+      }
+      const blob = await res.blob();
+      const match = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = match?.[1] || "PWB-registrations.xlsx";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function openAbstract(reg: Reg) {
     try {
       const res = await fetch(`/api/admin/registrations/${reg.id}/abstract`, {
@@ -1180,6 +1227,19 @@ export default function Admin() {
                   className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition"
                 />
               </div>
+              {canSubmissions && (
+                <button
+                  onClick={downloadExcel}
+                  disabled={exporting}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold hover:bg-emerald-100 transition-colors disabled:opacity-50 whitespace-nowrap"
+                  title="Download all registrations, payments, reviews and slides status as an Excel file"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+                  </svg>
+                  {exporting ? "Preparing…" : "Download Excel"}
+                </button>
+              )}
               <button
                 onClick={() => fetchRegs(token)}
                 disabled={loading}
@@ -1303,6 +1363,7 @@ export default function Admin() {
                                 <div><span className="text-muted-foreground">Decision sent:</span> {reg.decision_sent ? "Yes" : "No"}</div>
                                 <div><span className="text-muted-foreground">Invoice sent:</span> {reg.invoice_sent ? "Yes" : "No"}</div>
                                 <div><span className="text-muted-foreground">Slides requested:</span> {reg.presentation_requested_at ? new Date(reg.presentation_requested_at).toLocaleDateString() : "No"}</div>
+                                <div><span className="text-muted-foreground">Slides received:</span> {reg.presentation_received_at ? new Date(reg.presentation_received_at).toLocaleDateString() : "No"}</div>
                                 <div><span className="text-muted-foreground">Registered:</span> {new Date(reg.created_at).toLocaleString()}</div>
                               </div>
                             </div>

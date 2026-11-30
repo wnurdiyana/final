@@ -66,3 +66,6 @@ ALTER TABLE site_settings ENABLE ROW LEVEL SECURITY;
 
 -- When the presenter was last asked to upload their presentation file.
 ALTER TABLE registrations ADD COLUMN IF NOT EXISTS presentation_requested_at TIMESTAMPTZ;
+
+-- When the secretariat confirmed the presenter's slides arrived (ticked in the admin dashboard).
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS presentation_received_at TIMESTAMPTZ;

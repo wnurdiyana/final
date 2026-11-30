@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import ExcelJS from "exceljs";
 
 const app = express();
 
@@ -997,6 +998,195 @@ app.post("/api/admin/registrations/:id/request-presentation", requireAdmin, SUBM
 
   await markPresentationRequested(registration.id);
   res.json({ ok: true, emailContent: { subject, html } });
+});
+
+app.post("/api/admin/registrations/:id/presentation-received", requireAdmin, SUBMISSIONS, async (req, res) => {
+  const received = req.body?.received !== false;
+  const { error } = await supabase
+    .from("registrations")
+    .update({ presentation_received_at: received ? new Date().toISOString() : null })
+    .eq("id", req.params.id);
+
+  if (error) {
+    return res.status(500).json({
+      error: /presentation_received_at/.test(error.message || "")
+        ? "Run supabase/setup.sql in Supabase first (it adds the slides-received column)."
+        : error.message
+    });
+  }
+  res.json({ ok: true });
+});
+
+// ---------- Excel export ----------
+
+function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date;
+}
+
+function styleSheet(sheet) {
+  const header = sheet.getRow(1);
+  header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+  header.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0E7490" } };
+  header.alignment = { vertical: "middle", wrapText: true };
+  header.height = 30;
+  sheet.views = [{ state: "frozen", ySplit: 1, xSplit: 1 }];
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: sheet.columnCount } };
+  sheet.eachRow((row, number) => {
+    if (number > 1) row.alignment = { vertical: "top", wrapText: true };
+  });
+}
+
+app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
+  const { data: registrations, error } = await supabase
+    .from("registrations")
+    .select("*")
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: error.message });
+  }
+
+  // Optional tables: if one is missing, those columns are just left empty.
+  const [{ data: invoices }, { data: assignments }, { data: reviewers }] = await Promise.all([
+    supabase.from("invoices").select("*"),
+    supabase.from("review_assignments").select("*"),
+    supabase.from("reviewers").select("id, name, email")
+  ]);
+
+  const latestInvoice = new Map();
+  for (const invoice of invoices || []) {
+    const current = latestInvoice.get(invoice.registration_id);
+    if (!current || String(invoice.created_at || "") > String(current.created_at || "")) {
+      latestInvoice.set(invoice.registration_id, invoice);
+    }
+  }
+  const reviewerById = new Map((reviewers || []).map((r) => [r.id, r]));
+  const reviewsByRegistration = new Map();
+  for (const a of assignments || []) {
+    if (!reviewsByRegistration.has(a.registration_id)) reviewsByRegistration.set(a.registration_id, []);
+    reviewsByRegistration.get(a.registration_id).push(a);
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Particles Without Borders admin";
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet("Registrations");
+  sheet.columns = [
+    { header: "Registration ID", key: "id", width: 18 },
+    { header: "Registered on", key: "created", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+    { header: "Name", key: "name", width: 26 },
+    { header: "Email", key: "email", width: 30 },
+    { header: "Affiliation", key: "affiliation", width: 30 },
+    { header: "Country", key: "country", width: 14 },
+    { header: "Category", key: "category", width: 26 },
+    { header: "Presenter / Listener", key: "role", width: 12 },
+    { header: "Theme", key: "theme", width: 24 },
+    { header: "Paper title", key: "title", width: 40 },
+    { header: "Keywords", key: "keywords", width: 26 },
+    { header: "Abstract uploaded", key: "abstract", width: 11 },
+    { header: "Reviewers assigned", key: "assigned", width: 11 },
+    { header: "Reviews submitted", key: "submitted", width: 11 },
+    { header: "Review progress", key: "progress", width: 18 },
+    { header: "Reviewer recommendations", key: "recommendations", width: 34 },
+    { header: "Decision", key: "decision", width: 12 },
+    { header: "Decision emailed", key: "decisionSent", width: 10 },
+    { header: "Invoice ID", key: "invoiceId", width: 22 },
+    { header: "Invoice amount (MYR)", key: "amount", width: 12, style: { numFmt: "#,##0.00" } },
+    { header: "Invoice sent", key: "invoiceSent", width: 10 },
+    { header: "Payment status", key: "payment", width: 14 },
+    { header: "Slides requested on", key: "slidesRequested", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+    { header: "Slides received", key: "slidesReceived", width: 10 },
+    { header: "Slides received on", key: "slidesReceivedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+    { header: "Dietary", key: "dietary", width: 14 },
+    { header: "Visa needed", key: "visa", width: 10 },
+    { header: "Chairperson", key: "chair", width: 12 }
+  ];
+
+  for (const r of registrations || []) {
+    const isPres = isPresenter(r);
+    const reviews = reviewsByRegistration.get(r.id) || [];
+    const submitted = reviews.filter((a) => a.status === "Submitted");
+    const invoice = latestInvoice.get(r.id);
+    let progress = "";
+    if (isPres) {
+      if (reviews.length === 0) progress = "Not assigned";
+      else if (submitted.length < reviews.length) progress = "Under review";
+      else progress = "Reviews complete";
+    }
+
+    sheet.addRow({
+      id: r.id,
+      created: formatDate(r.created_at),
+      name: r.name || "",
+      email: r.email || "",
+      affiliation: r.affiliation || "",
+      country: r.country || "",
+      category: r.category || "",
+      role: isPres ? "Presenter" : "Listener",
+      theme: r.theme || "",
+      title: r.paper_title || "",
+      keywords: r.keywords || "",
+      abstract: isPres ? (r.abstract_file ? "Yes" : "No") : "",
+      assigned: isPres ? reviews.length : "",
+      submitted: isPres ? submitted.length : "",
+      progress,
+      recommendations: submitted.map((a) => a.recommendation).filter(Boolean).join("; "),
+      decision: r.review_status || (isPres ? "Pending" : ""),
+      decisionSent: r.decision_sent ? "Yes" : "No",
+      invoiceId: invoice?.id || r.invoice_id || "",
+      amount: invoice?.amount ?? "",
+      invoiceSent: r.invoice_sent ? "Yes" : "No",
+      payment: r.payment_status || "Pending",
+      slidesRequested: formatDate(r.presentation_requested_at),
+      slidesReceived: isPres ? (r.presentation_received_at ? "Yes" : "No") : "",
+      slidesReceivedOn: formatDate(r.presentation_received_at),
+      dietary: r.dietary || "",
+      visa: r.visa || "",
+      chair: r.chairperson || ""
+    });
+  }
+  styleSheet(sheet);
+
+  const reviewSheet = workbook.addWorksheet("Reviews");
+  reviewSheet.columns = [
+    { header: "Registration ID", key: "id", width: 18 },
+    { header: "Paper title", key: "title", width: 40 },
+    { header: "Reviewer", key: "reviewer", width: 24 },
+    { header: "Reviewer email", key: "reviewerEmail", width: 28 },
+    { header: "Status", key: "status", width: 12 },
+    { header: "Recommendation", key: "recommendation", width: 24 },
+    { header: "Comments for the author", key: "toAuthor", width: 60 },
+    { header: "Confidential note to organisers", key: "toOrganizer", width: 40 },
+    { header: "Assigned on", key: "assigned", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+    { header: "Submitted on", key: "submittedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+    { header: "Sent to author on", key: "sent", width: 14, style: { numFmt: "dd/mm/yyyy" } }
+  ];
+  const titleById = new Map((registrations || []).map((r) => [r.id, r.paper_title || ""]));
+  for (const a of assignments || []) {
+    const reviewer = reviewerById.get(a.reviewer_id);
+    reviewSheet.addRow({
+      id: a.registration_id,
+      title: titleById.get(a.registration_id) || "",
+      reviewer: reviewer?.name || "",
+      reviewerEmail: reviewer?.email || "",
+      status: a.status === "Submitted" ? "Submitted" : "Awaiting review",
+      recommendation: a.recommendation || "",
+      toAuthor: a.comments_to_author || "",
+      toOrganizer: a.comments_to_organizer || "",
+      assigned: formatDate(a.assigned_at),
+      submittedOn: formatDate(a.submitted_at),
+      sent: formatDate(a.sent_to_author_at)
+    });
+  }
+  styleSheet(reviewSheet);
+
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", `attachment; filename="PWB-registrations-${stamp}.xlsx"`);
+  res.send(Buffer.from(await workbook.xlsx.writeBuffer()));
 });
 
 // ---------- Payments ----------
