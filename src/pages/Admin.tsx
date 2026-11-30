@@ -239,6 +239,15 @@ export default function Admin() {
   const [adminId, setAdminId] = useState("");
   const [loginInput, setLoginInput] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get("reset") ?? "");
+  const [authMode, setAuthMode] = useState<"login" | "forgot" | "reset">(() =>
+    new URLSearchParams(window.location.search).get("reset") ? "reset" : "login"
+  );
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
   const [registrations, setRegistrations] = useState<Reg[]>([]);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<"all" | "Pending" | "Accepted" | "Rejected">("all");
@@ -307,6 +316,74 @@ export default function Admin() {
     await fetchRegs(adminToken);
     await fetchVisits(adminToken);
   }
+  function switchAuthMode(mode: "login" | "forgot" | "reset") {
+    setAuthMode(mode);
+    setLoginError("");
+    setAuthMessage("");
+  }
+
+  async function handleForgot(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError("");
+    setAuthMessage("");
+    setAuthBusy(true);
+    try {
+      const res = await fetch("/api/admin/forgot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: forgotEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data.error || "Something went wrong. Please try again.");
+        return;
+      }
+      setAuthMessage(data.message || "Check your email for your admin ID and a reset link.");
+    } catch {
+      setLoginError("Could not connect to server.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleReset(e: React.FormEvent) {
+    e.preventDefault();
+    setLoginError("");
+    setAuthMessage("");
+    if (newPassword.length < 10) {
+      setLoginError("The new password must be at least 10 characters long.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setLoginError("The two passwords do not match.");
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await fetch("/api/admin/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, password: newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setLoginError(data.error || "Could not reset the password.");
+        return;
+      }
+      window.history.replaceState(null, "", "/admin");
+      setAdminId(data.adminId || "");
+      setLoginInput("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setAuthMode("login");
+      setAuthMessage("Your password has been changed. Sign in with your new password.");
+    } catch {
+      setLoginError("Could not connect to server.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
 
   async function openAbstract(reg: Reg) {
     try {
@@ -361,7 +438,86 @@ export default function Admin() {
             <h1 className="text-2xl font-extrabold gradient-text">Admin Dashboard</h1>
             <p className="text-muted-foreground text-sm mt-1">Particles Without Borders 2027</p>
           </div>
+          {authMode === "forgot" ? (
+          <form onSubmit={handleForgot} className="bg-white rounded-2xl border border-cyan-100 shadow-lg p-8 space-y-5">
+            <div>
+              <h2 className="font-bold text-lg">Forgot admin ID or password</h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Enter the email address registered for your admin account. We will email you your admin ID and a link to set a new password.
+              </p>
+            </div>
+            <div>
+              <label className="text-sm font-semibold mb-2 block" htmlFor="forgotEmail">
+                Email
+              </label>
+              <input
+                id="forgotEmail"
+                type="email"
+                required
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition"
+                placeholder="you@example.com"
+              />
+              {loginError && <p className="text-xs text-destructive mt-2">{loginError}</p>}
+              {authMessage && <p className="text-sm text-emerald-700 mt-2">{authMessage}</p>}
+            </div>
+            <button type="submit" disabled={authBusy} className="w-full py-3 rounded-full bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60">
+              {authBusy ? "Sending…" : "Send email"}
+            </button>
+            <div className="text-center">
+              <button type="button" onClick={() => switchAuthMode("login")} className="text-sm text-primary hover:underline">
+                Back to sign in
+              </button>
+            </div>
+          </form>
+          ) : authMode === "reset" ? (
+          <form onSubmit={handleReset} className="bg-white rounded-2xl border border-cyan-100 shadow-lg p-8 space-y-5">
+            <div>
+              <h2 className="font-bold text-lg">Set a new admin password</h2>
+              <p className="text-sm text-muted-foreground mt-1">Use at least 10 characters.</p>
+            </div>
+            <div>
+              <label className="text-sm font-semibold mb-2 block" htmlFor="newPassword">
+                New password
+              </label>
+              <input
+                id="newPassword"
+                type="password"
+                required
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-semibold mb-2 block" htmlFor="confirmPassword">
+                Confirm new password
+              </label>
+              <input
+                id="confirmPassword"
+                type="password"
+                required
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-input bg-background focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent transition"
+              />
+              {loginError && <p className="text-xs text-destructive mt-2">{loginError}</p>}
+            </div>
+            <button type="submit" disabled={authBusy} className="w-full py-3 rounded-full bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60">
+              {authBusy ? "Saving…" : "Save new password"}
+            </button>
+            <div className="text-center">
+              <button type="button" onClick={() => switchAuthMode("forgot")} className="text-sm text-primary hover:underline">
+                Request a new link
+              </button>
+            </div>
+          </form>
+          ) : (
           <form onSubmit={handleLogin} className="bg-white rounded-2xl border border-cyan-100 shadow-lg p-8 space-y-5">
+            {authMessage && <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">{authMessage}</p>}
             <div>
               <label className="text-sm font-semibold mb-2 block" htmlFor="adminId">
                 Admin ID
@@ -397,7 +553,13 @@ export default function Admin() {
             >
               Sign In
             </button>
+            <div className="text-center">
+              <button type="button" onClick={() => switchAuthMode("forgot")} className="text-sm text-primary hover:underline">
+                Forgot admin ID or password?
+              </button>
+            </div>
           </form>
+          )}
         </div>
       </div>
     );

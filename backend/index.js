@@ -203,7 +203,76 @@ async function sendEmail({ to, subject, html }) {
   return { subject, html };
 }
 
-function validateAdminToken(token) {
+// ---------- Admin authentication ----------
+// ADMIN_USERS: "adminId:password,otherId:otherPassword" (the starting passwords).
+// ADMIN_EMAILS: "adminId:email@example.com,otherId:other@example.com" (where reset links go).
+// A password set through "Forgot password" is stored (hashed) in the Supabase
+// table admin_credentials and takes priority over the password in ADMIN_USERS.
+
+function parseAdminPairs(value = "") {
+  const map = new Map();
+  for (const entry of String(value).split(",").map((e) => e.trim()).filter(Boolean)) {
+    const separator = entry.indexOf(":");
+    if (separator === -1) continue;
+    map.set(entry.slice(0, separator).trim(), entry.slice(separator + 1));
+  }
+  return map;
+}
+
+function getEnvAdmins() {
+  return parseAdminPairs(process.env.ADMIN_USERS);
+}
+
+function getAdminEmails() {
+  const emails = parseAdminPairs(process.env.ADMIN_EMAILS);
+  for (const [id, email] of emails) emails.set(id, email.trim().toLowerCase());
+  return emails;
+}
+
+function safeEqual(a, b) {
+  const bufA = Buffer.from(String(a));
+  const bufB = Buffer.from(String(b));
+  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt:${salt}:${hash}`;
+}
+
+function verifyPasswordHash(password, stored) {
+  const [scheme, salt, hash] = String(stored).split(":");
+  if (scheme !== "scrypt" || !salt || !hash) return false;
+  const candidate = crypto.scryptSync(password, salt, 64).toString("hex");
+  return safeEqual(candidate, hash);
+}
+
+async function getStoredAdminHash(adminId) {
+  try {
+    const { data, error } = await supabase
+      .from("admin_credentials")
+      .select("password_hash")
+      .eq("admin_id", adminId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data.password_hash;
+  } catch {
+    return null;
+  }
+}
+
+async function checkAdminPassword(adminId, password) {
+  const envAdmins = getEnvAdmins();
+  if (!envAdmins.has(adminId)) return false;
+
+  const storedHash = await getStoredAdminHash(adminId);
+  if (storedHash) return verifyPasswordHash(password, storedHash);
+
+  return safeEqual(envAdmins.get(adminId), password);
+}
+
+async function validateAdminToken(token) {
   if (process.env.ADMIN_USERS) {
     const decoded = Buffer.from(token || "", "base64").toString("utf8");
     const separator = decoded.indexOf(":");
@@ -212,36 +281,154 @@ function validateAdminToken(token) {
       return false;
     }
 
-    const adminId = decoded.slice(0, separator);
-    const password = decoded.slice(separator + 1);
-    return process.env.ADMIN_USERS
-      .split(",")
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .some((entry) => {
-        const entrySeparator = entry.indexOf(":");
-        return entrySeparator !== -1 &&
-          entry.slice(0, entrySeparator) === adminId &&
-          entry.slice(entrySeparator + 1) === password;
-      });
+    return checkAdminPassword(decoded.slice(0, separator), decoded.slice(separator + 1));
   }
 
-  return !!process.env.ADMIN_PASSWORD && token === process.env.ADMIN_PASSWORD;
+  return !!process.env.ADMIN_PASSWORD && safeEqual(token, process.env.ADMIN_PASSWORD);
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
 
   if (!process.env.ADMIN_USERS && !process.env.ADMIN_PASSWORD) {
     return res.status(500).json({ error: "ADMIN_USERS is not configured in Vercel environment variables." });
   }
 
-  if (!token || !validateAdminToken(token)) {
+  if (!token || !(await validateAdminToken(token))) {
     return res.status(401).json({ error: "Unauthorized" });
   }
 
   next();
 }
+
+// Reset links are signed, expire after 30 minutes, and stop working once the
+// password has been changed (they include a fingerprint of the current password).
+const RESET_LINK_MINUTES = 30;
+
+function getResetSecret() {
+  return process.env.ADMIN_RESET_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+}
+
+async function getPasswordFingerprint(adminId) {
+  const current = (await getStoredAdminHash(adminId)) || getEnvAdmins().get(adminId) || "";
+  return crypto.createHash("sha256").update(`${adminId}:${current}`).digest("hex").slice(0, 16);
+}
+
+function signResetPayload(payload) {
+  return crypto.createHmac("sha256", getResetSecret()).update(payload).digest("base64url");
+}
+
+async function createResetToken(adminId) {
+  const payload = Buffer.from(JSON.stringify({
+    a: adminId,
+    e: Date.now() + RESET_LINK_MINUTES * 60 * 1000,
+    f: await getPasswordFingerprint(adminId)
+  })).toString("base64url");
+  return `${payload}.${signResetPayload(payload)}`;
+}
+
+async function readResetToken(token = "") {
+  const [payload, signature] = String(token).split(".");
+  if (!payload || !signature || !getResetSecret()) return null;
+  if (!safeEqual(signResetPayload(payload), signature)) return null;
+
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  if (!data?.a || typeof data.e !== "number" || Date.now() > data.e) return null;
+  if (!getEnvAdmins().has(data.a)) return null;
+  if (data.f !== (await getPasswordFingerprint(data.a))) return null;
+  return data.a;
+}
+
+function getSiteUrl(req) {
+  if (process.env.PUBLIC_SITE_URL) return process.env.PUBLIC_SITE_URL.replace(/\/$/, "");
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.includes(origin)) return origin;
+  return "https://particleswithoutborders.com";
+}
+
+app.post("/api/admin/forgot", async (req, res) => {
+  const genericReply = {
+    ok: true,
+    message: "If that email belongs to an admin, a message with the admin ID and a reset link has been sent."
+  };
+  const email = String(req.body?.email || "").trim().toLowerCase();
+
+  if (!email) {
+    return res.status(400).json({ error: "Please enter your email address." });
+  }
+
+  const envAdmins = getEnvAdmins();
+  const matchingIds = [...getAdminEmails()]
+    .filter(([id, adminEmail]) => adminEmail === email && envAdmins.has(id))
+    .map(([id]) => id);
+
+  if (matchingIds.length === 0) {
+    return res.json(genericReply);
+  }
+
+  try {
+    const siteUrl = getSiteUrl(req);
+    const rows = [];
+    for (const id of matchingIds) {
+      const link = `${siteUrl}/admin?reset=${encodeURIComponent(await createResetToken(id))}`;
+      rows.push(`
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 20px; margin: 16px 0;">
+          <p style="margin: 0 0 12px 0;"><strong>Admin ID:</strong> ${escapeHtml(id)}</p>
+          <a href="${escapeHtml(link)}" style="display: inline-block; background: #0e7490; color: #ffffff; padding: 10px 16px; border-radius: 999px; text-decoration: none; font-weight: 700;">Set a new password</a>
+        </div>`);
+    }
+
+    await sendEmail({
+      to: email,
+      subject: "Admin login help - Particles Without Borders",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
+          <h1 style="color: #0e7490; margin: 0 0 16px 0;">Admin login help</h1>
+          <p>Someone asked for help signing in to the Particles Without Borders admin dashboard with this email address.</p>
+          ${rows.join("")}
+          <p>If you only forgot your admin ID, you can ignore the button and sign in with your current password.</p>
+          <p style="color: #64748b; font-size: 13px;">The reset link works for ${RESET_LINK_MINUTES} minutes and only once. If you did not ask for this, you can ignore this email; your password will not change.</p>
+        </div>`
+    });
+  } catch (err) {
+    console.error("Admin reset email failed:", err);
+    return res.status(500).json({ error: "Could not send the email. Please try again later." });
+  }
+
+  res.json(genericReply);
+});
+
+app.post("/api/admin/reset", async (req, res) => {
+  const password = String(req.body?.password || "");
+  const adminId = await readResetToken(req.body?.token);
+
+  if (!adminId) {
+    return res.status(400).json({ error: "This reset link is invalid or has expired. Please request a new one." });
+  }
+
+  if (password.length < 10) {
+    return res.status(400).json({ error: "The new password must be at least 10 characters long." });
+  }
+
+  const { error } = await supabase
+    .from("admin_credentials")
+    .upsert({ admin_id: adminId, password_hash: hashPassword(password), updated_at: new Date().toISOString() });
+
+  if (error) {
+    console.error("Admin password save failed:", error);
+    return res.status(500).json({
+      error: "Could not save the new password. Make sure the admin_credentials table exists in Supabase."
+    });
+  }
+
+  res.json({ ok: true, adminId });
+});
 
 function getInvoiceAmount(category = "") {
   const lower = category.toLowerCase();
