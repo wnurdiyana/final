@@ -80,9 +80,9 @@ const CATEGORIES: CategoryConfig[] = [
     icon: "🏭",
     desc: "Professionals from industry, government and non-academic organisations.",
     perks: ["Full conference access", "Lunch & coffee breaks", "Conference kit & e-certificate", "Networking dinner"],
-    hasListener: true,
-    presenterFee: { early: "TBD", regular: "TBD" },
-    listenerFee: { early: "TBD", regular: "TBD" },
+    hasParticipant: true,
+    presenterFee: { early: "MYR 600", regular: "MYR 700" },
+    participantFee: { early: "MYR 500", regular: "MYR 600" },
   },
   {
     key: "academic",
@@ -91,8 +91,8 @@ const CATEGORIES: CategoryConfig[] = [
     desc: "Faculty, researchers and staff of recognised academic or research institutions. Institutional email required.",
     perks: ["Full conference access", "Lunch & coffee breaks", "Conference kit & e-certificate", "Networking dinner", "Publications access"],
     hasListener: true,
-    presenterFee: { early: "TBD", regular: "TBD" },
-    listenerFee: { early: "TBD", regular: "TBD" },
+    presenterFee: { early: "MYR 500", regular: "MYR 600" },
+    participantFee: { early: "MYR 400", regular: "MYR 500" },
     requireUniEmail: true,
   },
   {
@@ -102,7 +102,7 @@ const CATEGORIES: CategoryConfig[] = [
     desc: "Full-time students at recognised institutions. Student ID and abstract submission required.",
     perks: ["Full conference access", "Presentation slot", "Publications", "E-certificate", "Lunch & coffee breaks"],
     hasListener: false,
-    presenterFee: { early: "TBD", regular: "TBD" },
+    presenterFee: { early: "MYR 300", regular: "MYR 400" },
   },
 ];
 
