@@ -42,11 +42,11 @@ const PARTNERS: Partner[] = [
 ];
 
 const TOPICS = [
-  { title: "Exposure Assessment and Health Risk Evaluation Based on Advanced Air Quality Measurements", desc: "Assessing human exposure to air pollution and related health risks using advanced monitoring methods." },
-  { title: "Indoor Air Quality Monitoring Technologies and Human Health Implications", desc: "Monitoring indoor air pollution and understanding its effects on human health and wellbeing." },
-  { title: "Measurement and Monitoring of Aerosols, Microplastics, and Emerging Airborne Contaminants", desc: "Studying airborne particles and emerging pollutants and their impact on environment and health." },
-  { title: "Smart Sensors, Big Data Analytics, Air Quality Modelling, and Remote Sensing Applications", desc: "Using sensors, data analytics, and modelling tools to monitor and predict air quality." },
-  { title: "Characterisation of Air Pollution Sources and Emissions Using Advanced Monitoring Technologies", desc: "Identifying pollution sources and emissions using advanced monitoring and analysis techniques." },
+  { title: "Bridging Science, Policy and Innovation for Cleaner Air, Healthier People and a Sustainable Planet"},
+  { title: "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet"},
+  { title: "One Atmosphere, No Boundaries: Connecting Particle Science, Public Health and Sustainability"},
+  { title: "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet"},
+  { title: "From Particle Science to Global Action: Transforming Research into Cleaner Air and Healthier Futures"},
 ];
 
 const DATES = [
