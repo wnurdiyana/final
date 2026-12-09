@@ -19,18 +19,18 @@ const NAV = [
 ];
 
 const THEMES = [
-  "Bridging Science, Policy and Innovation for Cleaner Air, Healthier People and a Sustainable Planet",
-  "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet",
-  "One Atmosphere, No Boundaries: Connecting Particle Science, Public Health and Sustainability",
-  "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet",
-  "From Particle Science to Global Action: Transforming Research into Cleaner Air and Healthier Futures",
+  "Exposure Assessment and Health Risk Evaluation Based on Advanced Air Quality Measurements",
+  "Indoor Air Quality Monitoring Technologies and Human Health Implications",
+  "Measurement and Monitoring of Aerosols, Microplastics, and Emerging Airborne Contaminants",
+  "Smart Sensors, Big Data Analytics, Air Quality Modelling, and Remote Sensing Applications",
+  "Characterisation of Air Pollution Sources and Emissions Using Advanced Monitoring Technologies",
 ];
 
 type Organizer = { role: string; name: string; logo: string; url: string };
 const ORGANIZERS: Organizer[] = [
-  { role: "Industry Organiser", name: "Particles Plus", logo: particlesPlusLogo, url: "https://www.particlesplus.com" },
-  { role: "Research Organiser", name: "Universiti Putra Malaysia", logo: upmLogo, url: "https://www.upm.edu.my" },
-  { role: "Research Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk" },
+  { role: "Lead Organiser", name: "Particles Plus", logo: particlesPlusLogo, url: "https://www.particlesplus.com" },
+  { role: "Academic Co-Organiser", name: "Universiti Putra Malaysia", logo: upmLogo, url: "https://www.upm.edu.my" },
+  { role: "Research Co-Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk" },
 ];
 
 type Partner = { name: string; logo?: string; url?: string };
@@ -42,11 +42,11 @@ const PARTNERS: Partner[] = [
 ];
 
 const TOPICS = [
-  { title: "Bridging Science, Policy and Innovation for Cleaner Air, Healthier People and a Sustainable Planet"},
-  { title: "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet"},
-  { title: "One Atmosphere, No Boundaries: Connecting Particle Science, Public Health and Sustainability"},
-  { title: "Breaking Boundaries in Air Quality: Science, Policy and Innovation for a Healthier Planet"},
-  { title: "From Particle Science to Global Action: Transforming Research into Cleaner Air and Healthier Futures"},
+  { title: "Exposure Assessment and Health Risk Evaluation Based on Advanced Air Quality Measurements", desc: "Assessing human exposure to air pollution and related health risks using advanced monitoring methods." },
+  { title: "Indoor Air Quality Monitoring Technologies and Human Health Implications", desc: "Monitoring indoor air pollution and understanding its effects on human health and wellbeing." },
+  { title: "Measurement and Monitoring of Aerosols, Microplastics, and Emerging Airborne Contaminants", desc: "Studying airborne particles and emerging pollutants and their impact on environment and health." },
+  { title: "Smart Sensors, Big Data Analytics, Air Quality Modelling, and Remote Sensing Applications", desc: "Using sensors, data analytics, and modelling tools to monitor and predict air quality." },
+  { title: "Characterisation of Air Pollution Sources and Emissions Using Advanced Monitoring Technologies", desc: "Identifying pollution sources and emissions using advanced monitoring and analysis techniques." },
 ];
 
 const DATES = [
@@ -59,7 +59,7 @@ const DATES = [
 ];
 
 type Category = "industry" | "academic" | "student";
-type Role = "presenter" | "listener";
+type Role = "presenter" | "participant";
 
 type CategoryConfig = {
   key: Category;
@@ -67,9 +67,9 @@ type CategoryConfig = {
   icon: string;
   desc: string;
   perks: string[];
-  hasListener: boolean;
+  hasParticipant: boolean;
   presenterFee: { early: string; regular: string };
-  listenerFee?: { early: string; regular: string };
+  participantFee?: { early: string; regular: string };
   requireUniEmail?: boolean;
 };
 
@@ -90,7 +90,7 @@ const CATEGORIES: CategoryConfig[] = [
     icon: "🎓",
     desc: "Faculty, researchers and staff of recognised academic or research institutions. Institutional email required.",
     perks: ["Full conference access", "Lunch & coffee breaks", "Conference kit & e-certificate", "Networking dinner", "Publications access"],
-    hasListener: true,
+    hasParticipant: true,
     presenterFee: { early: "MYR 500", regular: "MYR 600" },
     participantFee: { early: "MYR 400", regular: "MYR 500" },
     requireUniEmail: true,
@@ -101,7 +101,7 @@ const CATEGORIES: CategoryConfig[] = [
     icon: "🎒",
     desc: "Full-time students at recognised institutions. Student ID and abstract submission required.",
     perks: ["Full conference access", "Presentation slot", "Publications", "E-certificate", "Lunch & coffee breaks"],
-    hasListener: false,
+    hasParticipant: false,
     presenterFee: { early: "MYR 300", regular: "MYR 400" },
   },
 ];
@@ -428,14 +428,14 @@ function Registration() {
                     <div className="text-xs text-muted-foreground line-through">{cat.presenterFee.regular} regular</div>
                     <div className="text-xs text-slate-500 mt-1">Submit abstract + choose theme</div>
                   </div>
-                  {cat.hasListener && cat.listenerFee && (
+                  {cat.hasParticipant && cat.participantFee && (
                     <div className="p-3 rounded-xl bg-white/70 border border-cyan-100">
-                      <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-1">Listener</div>
+                      <div className="text-xs font-bold uppercase tracking-wider text-emerald-600 mb-1">Participant</div>
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-extrabold text-emerald-600">{cat.listenerFee.early}</span>
+                        <span className="text-2xl font-extrabold text-emerald-600">{cat.participantFee.early}</span>
                         <span className="text-xs text-muted-foreground">early bird</span>
                       </div>
-                      <div className="text-xs text-muted-foreground line-through">{cat.listenerFee.regular} regular</div>
+                      <div className="text-xs text-muted-foreground line-through">{cat.participantFee.regular} regular</div>
                       <div className="text-xs text-slate-500 mt-1">Attend sessions, no presentation</div>
                     </div>
                   )}
@@ -461,10 +461,10 @@ function Registration() {
                     className={`w-full py-2.5 rounded-full text-sm font-semibold transition-all ${cat.key === "academic" ? "bg-primary text-primary-foreground hover:bg-primary/90" : "bg-foreground text-background hover:opacity-90"}`}>
                     Register as Presenter
                   </button>
-                  {cat.hasListener && (
-                    <button onClick={() => jumpToRegister(cat.key, "listener")}
+                  {cat.hasParticipant && (
+                    <button onClick={() => jumpToRegister(cat.key, "participant")}
                       className="w-full py-2.5 rounded-full text-sm font-semibold border-2 border-current transition-all hover:bg-slate-50">
-                      Register as Listener
+                      Register as Participant
                     </button>
                   )}
                 </div>
@@ -495,13 +495,13 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
 
   const cat = CATEGORIES.find((c) => c.key === category)!;
   const isPresenter = category === "student" || role === "presenter";
-  const fee = role === "listener" && cat.listenerFee ? cat.listenerFee : cat.presenterFee;
+  const fee = role === "participant" && cat.participantFee ? cat.participantFee : cat.presenterFee;
   const showUniWarning = cat.requireUniEmail && emailVal.length > 3 && !isUniEmail(emailVal);
 
   function handleCategoryChange(c: Category) {
     setCategory(c);
     const newCat = CATEGORIES.find((x) => x.key === c)!;
-    if (!newCat.hasListener) setRole("presenter");
+    if (!newCat.hasParticipant) setRole("presenter");
     setSelectedTheme("");
   }
 
@@ -530,13 +530,13 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
 
     try {
       const payload: Record<string, unknown> = {
-        category: `${cat.name} — ${isPresenter ? "Presenter" : "Listener"}`,
+        category: `${cat.name} — ${isPresenter ? "Presenter" : "Participant"}`,
         name: f.get("name"),
         email: f.get("email"),
         affiliation: f.get("affiliation"),
         country: f.get("country"),
         theme: selectedTheme,
-        subRole: isPresenter ? "presenter" : "listener",
+        subRole: isPresenter ? "presenter" : "participant",
         dietary: f.get("dietary") ?? "",
         visa: f.get("visa"),
         chairperson: f.get("chairperson"),
@@ -610,7 +610,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
         <>
           {/* Step 1: Category */}
           <div>
-            <label className="text-sm font-semibold mb-3 block">1. Participant category</label>
+            <label className="text-sm font-semibold mb-3 block">1. Registration category</label>
             <div className="grid sm:grid-cols-3 gap-2">
               {CATEGORIES.map((c) => (
                 <button type="button" key={c.key} onClick={() => handleCategoryChange(c.key)}
@@ -624,12 +624,12 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
           </div>
 
           {/* Step 2: Role (Industry / Academic only) */}
-          {cat.hasListener && (
+          {cat.hasParticipant && (
             <div>
               <label className="text-sm font-semibold mb-3 block">2. Attending as</label>
               <div className="grid grid-cols-2 gap-3">
-                {(["presenter", "listener"] as Role[]).map((r) => {
-                  const roleFee = r === "listener" && cat.listenerFee ? cat.listenerFee : cat.presenterFee;
+                {(["presenter", "participant"] as Role[]).map((r) => {
+                  const roleFee = r === "participant" && cat.participantFee ? cat.participantFee : cat.presenterFee;
                   return (
                     <button type="button" key={r} onClick={() => { setRole(r); setSelectedTheme(""); }}
                       className={`p-4 rounded-xl border-2 text-left transition-all ${role === r ? "border-primary bg-primary/5" : "border-cyan-100 hover:border-cyan-300"}`}>
@@ -647,7 +647,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
 
           {/* Step 3: Personal details */}
           <div className="space-y-4">
-            <label className="text-sm font-semibold block">{cat.hasListener ? "3." : "2."} Your details</label>
+            <label className="text-sm font-semibold block">{cat.hasParticipant ? "3." : "2."} Your details</label>
             <Field label="Full name" name="name" required />
             <div>
               <label className="text-sm font-semibold mb-2 block" htmlFor="email">
@@ -712,7 +712,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
           {/* Summary */}
           <div className="p-4 rounded-xl bg-gradient-to-br from-cyan-50 to-emerald-50 border border-cyan-200 text-sm flex items-center justify-between gap-4 flex-wrap">
             <div>
-              <div className="font-bold">{cat.name} — {isPresenter ? "Presenter" : "Listener"}</div>
+              <div className="font-bold">{cat.name} — {isPresenter ? "Presenter" : "Participant"}</div>
               <div className="text-muted-foreground text-xs mt-0.5">Early Bird deadline: 31 July 2027</div>
             </div>
             <div className="text-right">
@@ -852,17 +852,22 @@ function Contact() {
 function Footer() {
   return (
     <footer className="bg-gradient-to-br from-slate-900 via-cyan-950 to-emerald-950 text-white py-12 px-4 sm:px-6">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="flex items-center gap-3">
-          <img src={logoUrl} alt="logo" className="h-12 w-auto bg-white/95 rounded-lg p-1" />
-          <div>
-            <div className="font-bold">Particles Without Borders</div>
-            <div className="text-xs text-cyan-200/80">Air Quality, Health &amp; Sustainable Solutions</div>
+      <div className="max-w-7xl mx-auto space-y-6">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-cyan-900/40">
+          <div className="flex items-center gap-3">
+            <img src={logoUrl} alt="logo" className="h-12 w-auto bg-white/95 rounded-lg p-1" />
+            <div>
+              <div className="font-bold">Particles Without Borders</div>
+              <div className="text-xs text-cyan-200/80">Air Quality, Health &amp; Sustainable Solutions</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <VisitorCounter />
           </div>
         </div>
-        <div className="flex flex-col sm:flex-row items-center gap-4">
-          <VisitorCounter />
-          <div className="text-sm text-cyan-200/70 text-center md:text-right">© 2027 Particles Without Borders · Putrajaya, Malaysia</div>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-cyan-200/60 text-center sm:text-left">
+          <div>Particles Without Borders 2027 · Putrajaya, Malaysia</div>
+          <div>© 2027 Particles Without Borders. All rights reserved.</div>
         </div>
       </div>
     </footer>
