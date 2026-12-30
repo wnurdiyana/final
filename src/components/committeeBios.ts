@@ -29,3 +29,17 @@ export const NURDIYANA_BIO = [
   "She has published more than 40 indexed journal articles and contributed to nine funded projects, three of them as leader. She also led a consultancy for the Malaysia Shipowners Association on the economic impact of MARPOL Annex VI requirements on Malaysian-flagged ships.",
   "She is Honorary Secretary of the Clean Air Forum Society of Malaysia (MyCAS) for 2025 to 2027, a Registered Engineer with the Board of Engineers Malaysia and an editor for a Springer Nature special issue. Her awards include the Best Poster Award at the 18th World Clean Air Congress in Istanbul (2019) and Gold at PECIPTA 2022.",
 ];
+
+export const FASEEHA_BIO = [
+  "Dr. Nur Faseeha Suhaimi is a Senior Lecturer in the Department of Environmental and Occupational Health, Faculty of Medicine and Health Sciences, Universiti Putra Malaysia (UPM), and has held this position since 2022.",
+  "Dr. Faseeha's research links air pollution exposure to respiratory health and epigenetic effects, using biomarkers such as DNA methylation and histone modification in children and adults. Other work covers indoor air quality in classrooms, laboratories and buses, and public understanding of microplastics.",
+  "Dr. Faseeha leads a UPM research project on the links between microplastics in human samples and DNA methylation among adults in Selangor. Earlier studies looked at traffic-related air pollution and epigenetic biomarkers in Klang Valley children, and at industrial air pollutants and airway inflammation in primary school children.",
+  "Dr. Faseeha holds a PhD (2021) and a Master of Science (2016) in Environmental Health from UPM, and a Bachelor of Science with High Honors from Rochester Institute of Technology, New York (2013).",
+  "Awards include Best Oral Presenter at the International Conference on Air Quality and Climate Change (2021) and third place for Best Oral Presenter at the 12th Asian Aerosol Conference (2022).",
+];
+
+export const FAHIMAH_BIO = [
+  "Fahimah Hashim is a researcher with the Department of Environmental and Occupational Health at Universiti Putra Malaysia (UPM).",
+  "Fahimah completed a Master of Science in 2024 with a study of PM10, carbon monoxide and carbon dioxide inside long-distance coaches. Part of this work was published in 2023 as a study of air pollutant exposure in a long-distance coach in Peninsular Malaysia.",
+  "Fahimah is also a co-author of a 2023 study on organophosphate flame retardants and their potential health effects in a young population from southern Taiwan.",
+];

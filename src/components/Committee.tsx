@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ANIL_BIO, JULIANA_BIO, KHAIRUL_BIO, NURDIYANA_BIO } from "./committeeBios";
+import { ANIL_BIO, FAHIMAH_BIO, FASEEHA_BIO, JULIANA_BIO, KHAIRUL_BIO, NURDIYANA_BIO } from "./committeeBios";
 
 type Member = {
   role: string;
   name: string;
   affiliation: string;
-  photo: string;
+  photo?: string;
   initials: string;
   url: string;
   summary: { label: string; text: string }[];
@@ -44,11 +44,41 @@ const CO_CHAIR: Member = {
   bio: ANIL_BIO,
 };
 
-// Shown side by side under the Chairman and Co-Chair, in this order. Add Technical,
+// Shown under the Chairman and Co-Chair. Without a photo, a card shows the initials.
+const SECRETARIAT: Member[] = [
+  {
+    role: "Secretary",
+    name: "Dr. Nur Faseeha Suhaimi",
+    affiliation: "Universiti Putra Malaysia (UPM)",
+    initials: "NF",
+    url: "https://profile.upm.edu.my/nurfaseeha",
+    summary: [
+      { label: "Position", text: "Senior Lecturer, Department of Environmental and Occupational Health" },
+      { label: "Expertise", text: "Air pollution exposure, respiratory health, epigenetics, indoor air quality" },
+      { label: "Highlight", text: "Best Oral Presenter, International Conference on Air Quality and Climate Change 2021" },
+    ],
+    bio: FASEEHA_BIO,
+  },
+  {
+    role: "Co-Secretary",
+    name: "Fahimah Hashim",
+    affiliation: "Universiti Putra Malaysia (UPM)",
+    initials: "FH",
+    url: "https://www.researchgate.net/profile/Fahimah-Hashim",
+    summary: [
+      { label: "Department", text: "Environmental and Occupational Health" },
+      { label: "Expertise", text: "Air quality inside vehicles, particulate matter" },
+      { label: "Education", text: "Master of Science" },
+    ],
+    bio: FAHIMAH_BIO,
+  },
+];
+
+// Shown side by side under the Secretariat, in this order. Add Technical,
 // Logistic, Registration & Protocol, etc. here.
 const HEADS: Member[] = [
   {
-    role: "Scientific Committee",
+    role: "Scientific",
     name: "Dr. Khairul Nizam Mohd Isa",
     affiliation: "Universiti Kuala Lumpur (UniKL)",
     photo: "/committee/khairul-nizam.jpg",
@@ -82,7 +112,7 @@ function MemberCard({ member }: { member: Member }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [visible, setVisible] = useState(false);
-  const [photoFailed, setPhotoFailed] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(!member.photo);
 
   useEffect(() => {
     const card = cardRef.current;
@@ -187,6 +217,35 @@ function MemberCard({ member }: { member: Member }) {
 
 const LINE = "absolute bg-primary opacity-40";
 
+// A row of cards branching from the line above. "continues" carries the line down
+// between the cards to the next row.
+function MemberRow({ members, continues = false }: { members: Member[]; continues?: boolean }) {
+  return (
+    <div className="relative w-full max-w-xl lg:max-w-5xl flex flex-wrap justify-center">
+      {continues && <div aria-hidden="true" className={`${LINE} hidden lg:block inset-y-0 left-1/2 -translate-x-1/2 w-0.5`} />}
+      {members.map((member, i) => (
+        <div
+          key={`${member.role}-${member.name}`}
+          className={`relative w-full lg:w-1/2 lg:px-3 lg:pt-6 flex ${i > 0 ? "pt-6" : ""}`}
+        >
+          {i < 2 && (
+            <>
+              {members.length > 1 && (
+                <div
+                  aria-hidden="true"
+                  className={`${LINE} hidden lg:block top-0 h-0.5 ${i === 0 ? "left-1/2 right-0" : "left-0 right-1/2"}`}
+                />
+              )}
+              <div aria-hidden="true" className={`${LINE} hidden lg:block top-0 left-1/2 -translate-x-1/2 h-6 w-0.5`} />
+            </>
+          )}
+          <MemberCard member={member} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Committee() {
   return (
     <div className="flex flex-col items-center">
@@ -199,27 +258,12 @@ export default function Committee() {
       </div>
       <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
 
-      <div className="w-full max-w-xl lg:max-w-5xl flex flex-wrap justify-center">
-        {HEADS.map((member, i) => (
-          <div
-            key={`${member.role}-${member.name}`}
-            className={`relative w-full lg:w-1/2 lg:px-3 lg:pt-6 flex ${i > 0 ? "pt-6" : ""}`}
-          >
-            {i < 2 && (
-              <>
-                {HEADS.length > 1 && (
-                  <div
-                    aria-hidden="true"
-                    className={`${LINE} hidden lg:block top-0 h-0.5 ${i === 0 ? "left-1/2 right-0" : "left-0 right-1/2"}`}
-                  />
-                )}
-                <div aria-hidden="true" className={`${LINE} hidden lg:block top-0 left-1/2 -translate-x-1/2 h-6 w-0.5`} />
-              </>
-            )}
-            <MemberCard member={member} />
-          </div>
-        ))}
-      </div>
+      <div className="mb-4 lg:mb-0 px-5 py-1.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold">Secretariat</div>
+      <div aria-hidden="true" className="hidden lg:block h-6 w-0.5 bg-primary opacity-40" />
+      <MemberRow members={SECRETARIAT} continues />
+      <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
+
+      <MemberRow members={HEADS} />
     </div>
   );
 }
