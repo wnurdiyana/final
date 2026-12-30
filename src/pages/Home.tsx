@@ -226,7 +226,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
           </div>
         </div>
         <div className="relative flex justify-center items-center">
-          <div className="float-anim relative w-full max-w-[520px]">
+          <div className="float-anim relative w-full max-w-[200px] lg:max-w-[280px]">
             {/* Soft light behind the logo keeps it readable over the skyline. */}
             <div className="absolute -inset-x-6 -inset-y-10 rounded-[50%] bg-white/90 blur-2xl" />
             <img src={heroLogo} alt="Particles Without Borders" className="relative w-full h-auto" />
