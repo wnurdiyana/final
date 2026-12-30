@@ -98,9 +98,9 @@ function MemberCard({ member, className = "" }: { member: Member; className?: st
           )}
         </div>
       </div>
-      <div className="p-6 flex flex-col flex-1">
+      <div className="p-4 flex flex-col flex-1">
         <div className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">{member.role}</div>
-        <div className="font-bold text-lg leading-snug mb-1 group-hover:text-primary group-hover:underline">{member.name}</div>
+        <div className="font-bold text-base leading-snug mb-1 group-hover:text-primary group-hover:underline">{member.name}</div>
         <div className="text-sm text-muted-foreground">{member.affiliation}</div>
       </div>
     </a>
@@ -125,28 +125,28 @@ export default function Committee() {
   return (
     <div className="flex flex-col items-center">
       {/* The Co-Chair sits beside the Chairman, half a card lower. */}
-      <div className="w-full max-w-4xl grid md:grid-cols-3 gap-x-6">
+      <div className="w-full max-w-3xl grid md:grid-cols-3 gap-x-6">
         <div className="md:col-start-2 flex flex-col items-center">
-          <MemberCard member={CHAIRMAN} className="max-w-72" />
+          <MemberCard member={CHAIRMAN} className="max-w-56" />
           <Connector className="h-12 md:h-auto md:flex-1" />
         </div>
-        <div className="flex flex-col items-center md:pt-60">
-          <MemberCard member={CO_CHAIR} className="max-w-64" />
+        <div className="flex flex-col items-center md:pt-52">
+          <MemberCard member={CO_CHAIR} className="max-w-52" />
           <Connector className="h-12 md:hidden" />
         </div>
       </div>
       <Connector className="hidden md:block h-12" />
 
-      <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-60" />
+      <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-48" />
       {SCIENTIFIC_COMMITTEE.length > 0 && (
         <>
           <Connector />
-          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-48" />
+          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-40" />
         </>
       )}
       <Connector />
 
-      <CardRow members={OTHER_HEADS} cardClassName="max-w-60" />
+      <CardRow members={OTHER_HEADS} cardClassName="max-w-48" />
     </div>
   );
 }

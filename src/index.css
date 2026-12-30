@@ -59,6 +59,9 @@
 .float-anim {
   animation: floaty 7s ease-in-out infinite;
 }
+.float-anim-alt {
+  animation: floaty 5s ease-in-out -2s infinite;
+}
 @keyframes floaty {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-12px); }
@@ -105,6 +108,10 @@
     opacity: 1;
     transform: none;
     transition: none;
+  }
+  .float-anim,
+  .float-anim-alt {
+    animation: none;
   }
 }
 
