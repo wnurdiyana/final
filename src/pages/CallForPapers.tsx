@@ -81,7 +81,7 @@ export default function CallForPapers() {
               <div className="relative group overflow-hidden bg-slate-50">
                 <img
                   src={posterUrl}
-                  alt="Particles Without Borders 2027 - Call for Papers / Save The Date"
+                  alt="Particles Without Borders 2027: Call for Papers / Save The Date"
                   className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                 />
                 <a
@@ -99,7 +99,7 @@ export default function CallForPapers() {
               <div className="p-6 bg-gradient-to-r from-cyan-50/60 to-emerald-50/60 border-t border-cyan-100 flex items-center justify-between gap-4">
                 <div>
                   <div className="font-bold text-base text-foreground">Save the Date Poster</div>
-                  <div className="text-xs text-muted-foreground">27 – 28 September 2027 · Putrajaya, Malaysia</div>
+                  <div className="text-xs text-muted-foreground">27 & 28 September 2027 · Putrajaya, Malaysia</div>
                 </div>
                 <a
                   href={posterUrl}
@@ -162,7 +162,7 @@ export default function CallForPapers() {
               <h2 className="text-xl font-bold mb-3">Abstract Submission Guidelines</h2>
               <ul className="text-sm text-muted-foreground space-y-2 mb-6 list-disc list-inside">
                 <li>Abstracts must be written in English (maximum 300 words).</li>
-                <li>Include paper title, author name(s), affiliations, and 3–5 keywords.</li>
+                <li>Include paper title, author name(s), affiliations, and 3 to 5 keywords.</li>
                 <li>Accepted formats: PDF, DOC, or DOCX.</li>
                 <li>Notification of acceptance will be issued by <strong>30 June 2027</strong>.</li>
               </ul>

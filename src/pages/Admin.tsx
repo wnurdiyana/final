@@ -479,7 +479,7 @@ function ReviewPanel({
           </option>
           {available.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.name}{r.expertise ? ` — ${r.expertise}` : ""}
+              {r.name}{r.expertise ? ` (${r.expertise})` : ""}
             </option>
           ))}
         </select>
@@ -557,7 +557,7 @@ function ReviewersTab({
                     <div className="text-xs text-muted-foreground">{r.email}</div>
                     {r.affiliation && <div className="text-xs text-muted-foreground">{r.affiliation}</div>}
                   </td>
-                  <td className="px-4 py-3">{r.expertise || "—"}</td>
+                  <td className="px-4 py-3">{r.expertise || "N/A"}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{done} of {theirs.length} done</td>
                   <td className="px-4 py-3 text-right">
                     <button
@@ -1295,14 +1295,14 @@ export default function Admin() {
                           <div className="text-xs text-muted-foreground">{reg.email}</div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap hidden md:table-cell">
-                          <div className="text-xs">{reg.category}</div>
+                          <div className="text-xs">{reg.category?.replace(/ — (.+)$/, " ($1)")}</div>
                           {reg.sub_role && <div className="text-xs text-muted-foreground capitalize">{reg.sub_role}</div>}
                         </td>
                         <td className="px-4 py-3 hidden lg:table-cell max-w-xs">
                           {reg.paper_title ? (
                             <div className="text-xs truncate max-w-[200px]" title={reg.paper_title}>{reg.paper_title}</div>
                           ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
+                            <span className="text-xs text-muted-foreground">N/A</span>
                           )}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
@@ -1336,29 +1336,29 @@ export default function Admin() {
                             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
                               <div>
                                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Personal</div>
-                                <div><span className="text-muted-foreground">Affiliation:</span> {reg.affiliation || "—"}</div>
-                                <div><span className="text-muted-foreground">Country:</span> {reg.country || "—"}</div>
+                                <div><span className="text-muted-foreground">Affiliation:</span> {reg.affiliation || "N/A"}</div>
+                                <div><span className="text-muted-foreground">Country:</span> {reg.country || "N/A"}</div>
                                 <div><span className="text-muted-foreground">Dietary:</span> {reg.dietary || "None"}</div>
-                                <div><span className="text-muted-foreground">Visa needed:</span> {reg.visa || "—"}</div>
-                                <div><span className="text-muted-foreground">Chairperson:</span> {reg.chairperson || "—"}</div>
+                                <div><span className="text-muted-foreground">Visa needed:</span> {reg.visa || "N/A"}</div>
+                                <div><span className="text-muted-foreground">Chairperson:</span> {reg.chairperson || "N/A"}</div>
                               </div>
                               <div>
                                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Submission</div>
-                                <div><span className="text-muted-foreground">Theme:</span> {reg.theme || "—"}</div>
-                                <div><span className="text-muted-foreground">Paper title:</span> {reg.paper_title || "—"}</div>
-                                <div><span className="text-muted-foreground">Keywords:</span> {reg.keywords || "—"}</div>
+                                <div><span className="text-muted-foreground">Theme:</span> {reg.theme || "N/A"}</div>
+                                <div><span className="text-muted-foreground">Paper title:</span> {reg.paper_title || "N/A"}</div>
+                                <div><span className="text-muted-foreground">Keywords:</span> {reg.keywords || "N/A"}</div>
                                 <div>
                                   <span className="text-muted-foreground">Abstract:</span>{" "}
                                   {reg.abstract_file && canSubmissions ? (
                                     <button onClick={() => openAbstract(reg)} className="text-primary font-semibold hover:underline">
                                       Open abstract
                                     </button>
-                                  ) : "—"}
+                                  ) : "N/A"}
                                 </div>
                               </div>
                               <div>
                                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Admin</div>
-                                <div><span className="text-muted-foreground">Payment:</span> {reg.payment_status || "—"}</div>
+                                <div><span className="text-muted-foreground">Payment:</span> {reg.payment_status || "N/A"}</div>
                                 <div><span className="text-muted-foreground">Review:</span> {reg.review_status || "Pending"}</div>
                                 <div><span className="text-muted-foreground">Decision sent:</span> {reg.decision_sent ? "Yes" : "No"}</div>
                                 <div><span className="text-muted-foreground">Invoice sent:</span> {reg.invoice_sent ? "Yes" : "No"}</div>
@@ -1643,7 +1643,7 @@ CREATE INDEX IF NOT EXISTS idx_site_visits_created ON site_visits(created_at DES
                             {visit.ip}
                           </span>
                         ) : (
-                          "—"
+                          "N/A"
                         )}
                       </td>
                     </tr>

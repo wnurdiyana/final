@@ -58,7 +58,7 @@ const DATES = [
   { date: "30 Jun 2027", label: "Notification of Acceptance" },
   { date: "31 Jul 2027", label: "Early Bird Registration Deadline" },
   { date: "31 Aug 2027", label: "Final Registration Deadline" },
-  { date: "27 & 28 Sep 2027", label: "Conference Days — Putrajaya, Malaysia" },
+  { date: "27 & 28 Sep 2027", label: "Conference Days in Putrajaya, Malaysia" },
 ];
 
 type Category = "industry" | "academic" | "student";
@@ -263,8 +263,8 @@ function About() {
     <Section id="about" kicker="About the Conference" title="Particles Without Borders: Air Quality, Health & Sustainable Solutions">
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2 text-lg text-muted-foreground leading-relaxed space-y-4">
-          <p><strong className="text-foreground">Particles Without Borders</strong> brings together a global community of researchers, industry leaders and policymakers tackling one of the most pressing environmental challenges of our time — airborne particulate matter, its sources, its transport across boundaries and its impact on human and planetary health.</p>
-          <p>Hosted in Putrajaya, Malaysia, the 2027 edition explores air pollution, marine emissions, energy systems, nanoparticles and AI modelling — and the sustainable pathways that connect them.</p>
+          <p><strong className="text-foreground">Particles Without Borders</strong> brings together a global community of researchers, industry leaders and policymakers tackling one of the most pressing environmental challenges of our time: airborne particulate matter, its sources, its transport across boundaries and its impact on human and planetary health.</p>
+          <p>Hosted in Putrajaya, Malaysia, the 2027 edition explores air pollution, marine emissions, energy systems, nanoparticles and AI modelling, and the sustainable pathways that connect them.</p>
         </div>
         <div className="rounded-2xl bg-gradient-to-br from-primary to-secondary text-white p-8 shadow-xl">
           <div className="text-5xl font-extrabold mb-2">300+</div>
@@ -289,7 +289,7 @@ function CallForPapers({ onNav }: { onNav: (id: string) => void }) {
             <div className="relative group overflow-hidden bg-slate-50">
               <img
                 src="/call-for-papers-poster.jpg"
-                alt="Particles Without Borders 2027 - Call for Papers / Save The Date"
+                alt="Particles Without Borders 2027: Call for Papers / Save The Date"
                 className="w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
               />
               <a
@@ -307,7 +307,7 @@ function CallForPapers({ onNav }: { onNav: (id: string) => void }) {
             <div className="p-5 flex items-center justify-between gap-3 bg-gradient-to-r from-cyan-50/60 to-emerald-50/60 border-t border-cyan-100">
               <div>
                 <div className="font-bold text-sm text-foreground">Save the Date Poster</div>
-                <div className="text-xs text-muted-foreground">27 – 28 September 2027 · Putrajaya, Malaysia</div>
+                <div className="text-xs text-muted-foreground">27 & 28 September 2027 · Putrajaya, Malaysia</div>
               </div>
               <a
                 href="/call-for-papers-poster.jpg"
@@ -417,7 +417,7 @@ function Registration() {
         <div>
           <div className="inline-flex items-center gap-2 mb-6 px-4 py-2 rounded-full bg-emerald-100 text-emerald-800 text-sm font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            Early Bird ends 31 July 2027 — save up to 20%
+            Early Bird ends 31 July 2027. Save up to 20%
           </div>
           <div className="grid md:grid-cols-3 gap-6">
             {CATEGORIES.map((cat) => (
@@ -539,7 +539,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
 
     try {
       const payload: Record<string, unknown> = {
-        category: `${cat.name} — ${isPresenter ? "Presenter" : "Participant"}`,
+        category: `${cat.name} (${isPresenter ? "Presenter" : "Participant"})`,
         name: f.get("name"),
         email: f.get("email"),
         affiliation: f.get("affiliation"),
@@ -675,7 +675,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
             <Field label="Country" name="country" required />
           </div>
 
-          {/* Student ID upload — always for students */}
+          {/* Student ID upload, always for students */}
           {category === "student" && (
             <div className="p-5 rounded-xl border-2 border-cyan-100 bg-cyan-50/40 space-y-3">
               <label className="text-sm font-semibold block">Student ID verification <span className="text-destructive">*</span></label>
@@ -686,7 +686,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
             </div>
           )}
 
-          {/* Presenter fields — shown when presenting */}
+          {/* Presenter fields, shown when presenting */}
           {isPresenter && (
             <div className="p-5 rounded-xl border-2 border-primary/20 bg-primary/5 space-y-5">
               <div className="flex items-center gap-2 mb-1">
@@ -721,7 +721,7 @@ function RegistrationForm({ initCategory, initRole }: { initCategory: Category; 
           {/* Summary */}
           <div className="p-4 rounded-xl bg-gradient-to-br from-cyan-50 to-emerald-50 border border-cyan-200 text-sm flex items-center justify-between gap-4 flex-wrap">
             <div>
-              <div className="font-bold">{cat.name} — {isPresenter ? "Presenter" : "Participant"}</div>
+              <div className="font-bold">{cat.name} ({isPresenter ? "Presenter" : "Participant"})</div>
               <div className="text-muted-foreground text-xs mt-0.5">Early Bird deadline: 31 July 2027</div>
             </div>
             <div className="text-right">
