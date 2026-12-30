@@ -9,32 +9,40 @@ type Member = {
   url: string;
 };
 
-// To add someone: put their photo in public/committee/ and add an entry here.
-const COMMITTEE: Member[] = [
-  {
-    role: "Chairman",
-    name: "Professor Dr. Juliana Jalaludin",
-    affiliation: "Universiti Putra Malaysia (UPM)",
-    photo: "/committee/juliana-jalaludin.jpg",
-    initials: "JJ",
-    url: "https://profile.upm.edu.my/juliana",
-  },
-  {
-    role: "Co-Chair",
-    name: "Prof. Dr. Kasturi Devi Kanniah",
-    affiliation: "Universiti Teknologi Malaysia (UTM)",
-    photo: "/committee/kasturi-kanniah.jpg",
-    initials: "KK",
-    url: "https://www.utm.my/directory/staff/kasturi",
-  },
-  {
-    role: "Head of Scientific",
-    name: "Prof. Dr. Mohd Shahrul Mohd Nadzir",
-    affiliation: "Universiti Kebangsaan Malaysia (UKM)",
-    photo: "/committee/mohd-shahrul.jpg",
-    initials: "MS",
-    url: "https://ukmsarjana.ukm.my/main/lihat_profil/SzAyMDE2NA==",
-  },
+// Listed in order of rank. To add someone, put their photo in public/committee/
+// and add an entry in the matching place below.
+const CHAIRMAN: Member = {
+  role: "Chairman",
+  name: "Professor Dr. Juliana Jalaludin",
+  affiliation: "Universiti Putra Malaysia (UPM)",
+  photo: "/committee/juliana-jalaludin.jpg",
+  initials: "JJ",
+  url: "https://profile.upm.edu.my/juliana",
+};
+
+const CO_CHAIR: Member = {
+  role: "Co-Chair",
+  name: "Prof. Dr. Kasturi Devi Kanniah",
+  affiliation: "Universiti Teknologi Malaysia (UTM)",
+  photo: "/committee/kasturi-kanniah.jpg",
+  initials: "KK",
+  url: "https://www.utm.my/directory/staff/kasturi",
+};
+
+const HEAD_OF_SCIENTIFIC: Member = {
+  role: "Head of Scientific",
+  name: "Prof. Dr. Mohd Shahrul Mohd Nadzir",
+  affiliation: "Universiti Kebangsaan Malaysia (UKM)",
+  photo: "/committee/mohd-shahrul.jpg",
+  initials: "MS",
+  url: "https://ukmsarjana.ukm.my/main/lihat_profil/SzAyMDE2NA==",
+};
+
+// Shown under the Head of Scientific once there is at least one entry.
+const SCIENTIFIC_COMMITTEE: Member[] = [];
+
+// Head of Media first, then Technical, Logistic, Registration & Protocol, etc.
+const OTHER_HEADS: Member[] = [
   {
     role: "Head of Media",
     name: "Dr. Wan Nurdiyana Wan Mansor",
@@ -45,20 +53,37 @@ const COMMITTEE: Member[] = [
   },
 ];
 
-function MemberCard({ member, index, visible }: { member: Member; index: number; visible: boolean }) {
+function MemberCard({ member, className = "" }: { member: Member; className?: string }) {
+  const cardRef = useRef<HTMLAnchorElement>(null);
+  const [visible, setVisible] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
+
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -20% 0px" },
+    );
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <a
+      ref={cardRef}
       href={member.url}
       target="_blank"
       rel="noopener noreferrer"
-      className="group bg-white rounded-2xl border border-cyan-100 shadow-sm overflow-hidden flex flex-col hover:shadow-xl hover:-translate-y-1 transition-all"
+      className={`group w-full bg-white rounded-2xl border border-cyan-100 shadow-sm overflow-hidden flex flex-col text-center hover:shadow-xl hover:-translate-y-1 transition-all ${className}`}
     >
       <div className="aspect-[4/5] overflow-hidden bg-gradient-to-b from-cyan-50 to-emerald-100">
-        <div
-          className={`committee-photo h-full w-full ${visible ? "is-visible" : ""}`}
-          style={{ transitionDelay: `${index * 180}ms` }}
-        >
+        <div className={`committee-photo h-full w-full ${visible ? "is-visible" : ""}`}>
           {photoFailed ? (
             <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary to-secondary text-white text-6xl font-bold">
               {member.initials}
@@ -82,31 +107,46 @@ function MemberCard({ member, index, visible }: { member: Member; index: number;
   );
 }
 
-export default function Committee() {
-  const gridRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+function Connector({ className = "h-12" }: { className?: string }) {
+  return <div aria-hidden="true" className={`w-0.5 bg-gradient-to-b from-primary to-secondary opacity-40 ${className}`} />;
+}
 
-  useEffect(() => {
-    const grid = gridRef.current;
-    if (!grid) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true);
-          observer.disconnect();
-        }
-      },
-      { rootMargin: "0px 0px -20% 0px" },
-    );
-    observer.observe(grid);
-    return () => observer.disconnect();
-  }, []);
-
+function CardRow({ members, cardClassName }: { members: Member[]; cardClassName: string }) {
   return (
-    <div ref={gridRef} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-      {COMMITTEE.map((member, i) => (
-        <MemberCard key={member.name} member={member} index={i} visible={visible} />
+    <div className="w-full flex flex-wrap justify-center gap-6">
+      {members.map((member) => (
+        <MemberCard key={`${member.role}-${member.name}`} member={member} className={cardClassName} />
       ))}
+    </div>
+  );
+}
+
+export default function Committee() {
+  return (
+    <div className="flex flex-col items-center">
+      {/* The Co-Chair sits beside the Chairman, half a card lower. */}
+      <div className="w-full max-w-4xl grid md:grid-cols-3 gap-x-6">
+        <div className="md:col-start-2 flex flex-col items-center">
+          <MemberCard member={CHAIRMAN} className="max-w-72" />
+          <Connector className="h-12 md:h-auto md:flex-1" />
+        </div>
+        <div className="flex flex-col items-center md:pt-60">
+          <MemberCard member={CO_CHAIR} className="max-w-64" />
+          <Connector className="h-12 md:hidden" />
+        </div>
+      </div>
+      <Connector className="hidden md:block h-12" />
+
+      <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-60" />
+      {SCIENTIFIC_COMMITTEE.length > 0 && (
+        <>
+          <Connector />
+          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-48" />
+        </>
+      )}
+      <Connector />
+
+      <CardRow members={OTHER_HEADS} cardClassName="max-w-60" />
     </div>
   );
 }
