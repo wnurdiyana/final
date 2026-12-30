@@ -224,7 +224,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
             <button onClick={() => onNav("registration")} className="px-7 py-3.5 rounded-full border border-slate-300 text-slate-700 bg-white/80 font-semibold shadow-sm hover:bg-white hover:-translate-y-0.5 transition-all">Submit Abstract</button>
           </div>
         </div>
-        <div className="relative flex justify-center items-center mb-24 lg:mb-0">
+        <div className="relative flex justify-center items-center">
           <div className="absolute inset-0 bg-gradient-radial from-white/50 via-white/15 to-transparent blur-3xl" />
           <div className="float-anim bg-white/95 rounded-[2rem] flex items-center justify-center p-6 shadow-2xl border border-white/60">
             <img
@@ -233,16 +233,16 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
               className="block max-w-[320px] w-full h-auto object-contain"
             />
           </div>
-          <a
-            href="https://www.particlesplus.com"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Visit the Particles Plus website"
-            className="float-anim-alt absolute -bottom-28 right-2 sm:right-8 w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-white shadow-2xl border border-white/60 flex items-center justify-center"
-          >
-            <img src={particlesPlusLogo} alt="Particles Plus" className="w-20 sm:w-24 h-auto object-contain" />
-          </a>
         </div>
+        <a
+          href="https://www.particlesplus.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Visit the Particles Plus website"
+          className="float-anim-alt absolute top-16 right-4 sm:right-6 lg:top-0 xl:-top-8 lg:right-12 w-24 h-24 sm:w-36 sm:h-36 rounded-full bg-white shadow-2xl border border-white/60 flex items-center justify-center"
+        >
+          <img src={particlesPlusLogo} alt="Particles Plus" className="w-16 sm:w-24 h-auto object-contain" />
+        </a>
       </div>
     </section>
   );
