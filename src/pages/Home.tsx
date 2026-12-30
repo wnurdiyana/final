@@ -5,6 +5,7 @@ import VisitorCounter from "../components/VisitorCounter";
 import Committee from "../components/Committee";
 
 const logoUrl = "/logo.png";
+const heroLogo = "/logo-transparent.png";
 const particlesPlusLogo = "/particles-plus-logo.png";
 const upmLogo = "/upm-logo.png";
 const northumbriaLogo = "/northumbria-logo.jpg";
@@ -206,7 +207,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
       <div className="absolute inset-0 bg-gradient-to-r from-white/85 via-white/60 to-transparent" />
       <Particles />
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 grid lg:grid-cols-2 gap-12 items-center w-full">
-        <div className="fade-in backdrop-blur-sm">
+        <div className="fade-in backdrop-blur-sm relative z-10">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/70 border border-slate-200 text-slate-700 text-xs font-medium uppercase tracking-wider mb-6 shadow-sm">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             27 & 28 September 2027 · Putrajaya, Malaysia
@@ -225,13 +226,10 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
           </div>
         </div>
         <div className="relative flex justify-center items-center">
-          <div className="absolute inset-0 bg-gradient-radial from-white/50 via-white/15 to-transparent blur-3xl" />
-          <div className="float-anim bg-white/95 rounded-[2rem] flex items-center justify-center p-6 shadow-2xl border border-white/60">
-            <img
-              src={logoUrl}
-              alt="Particles Without Borders Logo"
-              className="block max-w-[320px] w-full h-auto object-contain"
-            />
+          <div className="float-anim relative w-full max-w-[520px]">
+            {/* Soft light behind the logo keeps it readable over the skyline. */}
+            <div className="absolute -inset-x-6 -inset-y-10 rounded-[50%] bg-white/90 blur-2xl" />
+            <img src={heroLogo} alt="Particles Without Borders" className="relative w-full h-auto" />
           </div>
         </div>
         <a
@@ -239,7 +237,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="Visit the Particles Plus website"
-          className="float-anim-alt absolute top-16 right-4 sm:right-6 lg:top-0 xl:-top-8 lg:right-12 w-24 h-24 sm:w-36 sm:h-36 rounded-full bg-white shadow-2xl border border-white/60 flex items-center justify-center"
+          className="float-anim-alt absolute z-10 top-16 right-4 sm:right-6 lg:top-0 xl:-top-8 lg:right-12 w-24 h-24 sm:w-36 sm:h-36 rounded-full bg-white shadow-2xl border border-white/60 flex items-center justify-center"
         >
           <img src={particlesPlusLogo} alt="Particles Plus" className="w-16 sm:w-24 h-auto object-contain" />
         </a>
