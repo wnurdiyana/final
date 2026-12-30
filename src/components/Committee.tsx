@@ -50,6 +50,7 @@ const SECRETARIAT: Member[] = [
     role: "Secretary",
     name: "Dr. Nur Faseeha Suhaimi",
     affiliation: "Universiti Putra Malaysia (UPM)",
+    photo: "/committee/nur-faseeha.jpg",
     initials: "NF",
     url: "https://profile.upm.edu.my/nurfaseeha",
     summary: [
@@ -63,6 +64,7 @@ const SECRETARIAT: Member[] = [
     role: "Co-Secretary",
     name: "Fahimah Hashim",
     affiliation: "Universiti Putra Malaysia (UPM)",
+    photo: "/committee/fahimah-hashim.jpg",
     initials: "FH",
     url: "https://www.researchgate.net/profile/Fahimah-Hashim",
     summary: [
