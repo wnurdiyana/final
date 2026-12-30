@@ -22,24 +22,26 @@ const CHAIRMAN: Member = {
 
 const CO_CHAIR: Member = {
   role: "Co-Chair",
-  name: "Prof. Dr. Kasturi Devi Kanniah",
-  affiliation: "Universiti Teknologi Malaysia (UTM)",
-  photo: "/committee/kasturi-kanniah.jpg",
-  initials: "KK",
-  url: "https://www.utm.my/directory/staff/kasturi",
+  name: "Prof. Anil Namdeo",
+  affiliation: "Northumbria University, Newcastle",
+  photo: "/committee/anil-namdeo.jpg",
+  initials: "AN",
+  url: "https://researchportal.northumbria.ac.uk/en/persons/anil-namdeo/",
 };
 
-const HEAD_OF_SCIENTIFIC: Member = {
-  role: "Head of Scientific",
-  name: "Prof. Dr. Mohd Shahrul Mohd Nadzir",
-  affiliation: "Universiti Kebangsaan Malaysia (UKM)",
-  photo: "/committee/mohd-shahrul.jpg",
-  initials: "MS",
-  url: "https://ukmsarjana.ukm.my/main/lihat_profil/SzAyMDE2NA==",
-};
+// Set this to a member to show a Head of Scientific above the scientific committee.
+const HEAD_OF_SCIENTIFIC: Member | null = null;
 
-// Shown under the Head of Scientific once there is at least one entry.
-const SCIENTIFIC_COMMITTEE: Member[] = [];
+const SCIENTIFIC_COMMITTEE: Member[] = [
+  {
+    role: "Scientific Committee",
+    name: "Dr. Khairul Nizam Mohd Isa",
+    affiliation: "Universiti Kuala Lumpur (UniKL)",
+    photo: "/committee/khairul-nizam.jpg",
+    initials: "KN",
+    url: "https://mestech.unikl.edu.my/home/academic/eosh-academic/",
+  },
+];
 
 // Head of Media first, then Technical, Logistic, Registration & Protocol, etc.
 const OTHER_HEADS: Member[] = [
@@ -137,14 +139,18 @@ export default function Committee() {
       </div>
       <Connector className="hidden md:block h-12" />
 
-      <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-48" />
-      {SCIENTIFIC_COMMITTEE.length > 0 && (
+      {HEAD_OF_SCIENTIFIC && (
         <>
+          <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-48" />
           <Connector />
-          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-40" />
         </>
       )}
-      <Connector />
+      {SCIENTIFIC_COMMITTEE.length > 0 && (
+        <>
+          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-48" />
+          <Connector />
+        </>
+      )}
 
       <CardRow members={OTHER_HEADS} cardClassName="max-w-48" />
     </div>
