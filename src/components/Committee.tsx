@@ -29,10 +29,9 @@ const CO_CHAIR: Member = {
   url: "https://researchportal.northumbria.ac.uk/en/persons/anil-namdeo/",
 };
 
-// Set this to a member to show a Head of Scientific above the scientific committee.
-const HEAD_OF_SCIENTIFIC: Member | null = null;
-
-const SCIENTIFIC_COMMITTEE: Member[] = [
+// Shown side by side under the Chairman and Co-Chair, in this order. Add Technical,
+// Logistic, Registration & Protocol, etc. here.
+const HEADS: Member[] = [
   {
     role: "Scientific Committee",
     name: "Dr. Khairul Nizam Mohd Isa",
@@ -41,10 +40,6 @@ const SCIENTIFIC_COMMITTEE: Member[] = [
     initials: "KN",
     url: "https://mestech.unikl.edu.my/home/academic/eosh-academic/",
   },
-];
-
-// Head of Media first, then Technical, Logistic, Registration & Protocol, etc.
-const OTHER_HEADS: Member[] = [
   {
     role: "Head of Media",
     name: "Dr. Wan Nurdiyana Wan Mansor",
@@ -109,50 +104,32 @@ function MemberCard({ member, className = "" }: { member: Member; className?: st
   );
 }
 
-function Connector({ className = "h-12" }: { className?: string }) {
-  return <div aria-hidden="true" className={`w-0.5 bg-gradient-to-b from-primary to-secondary opacity-40 ${className}`} />;
-}
-
-function CardRow({ members, cardClassName }: { members: Member[]; cardClassName: string }) {
-  return (
-    <div className="w-full flex flex-wrap justify-center gap-6">
-      {members.map((member) => (
-        <MemberCard key={`${member.role}-${member.name}`} member={member} className={cardClassName} />
-      ))}
-    </div>
-  );
-}
-
 export default function Committee() {
   return (
     <div className="flex flex-col items-center">
-      {/* The Co-Chair sits beside the Chairman, half a card lower. */}
-      <div className="w-full max-w-3xl grid md:grid-cols-3 gap-x-6">
-        <div className="md:col-start-2 flex flex-col items-center">
-          <MemberCard member={CHAIRMAN} className="max-w-56" />
-          <Connector className="h-12 md:h-auto md:flex-1" />
-        </div>
-        <div className="flex flex-col items-center md:pt-52">
-          <MemberCard member={CO_CHAIR} className="max-w-52" />
-          <Connector className="h-12 md:hidden" />
-        </div>
+      {/* Chairman and Co-Chair share the same rank, joined by a line. */}
+      <div className="relative w-full max-w-lg grid grid-cols-2 gap-4 sm:gap-12">
+        <div aria-hidden="true" className="absolute top-1/2 left-1/2 -translate-x-1/2 h-0.5 w-4 sm:w-12 bg-primary opacity-40" />
+        <div aria-hidden="true" className="absolute top-1/2 bottom-0 left-1/2 -translate-x-1/2 w-0.5 bg-primary opacity-40" />
+        <MemberCard member={CHAIRMAN} />
+        <MemberCard member={CO_CHAIR} />
       </div>
-      <Connector className="hidden md:block h-12" />
+      <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
 
-      {HEAD_OF_SCIENTIFIC && (
-        <>
-          <MemberCard member={HEAD_OF_SCIENTIFIC} className="max-w-48" />
-          <Connector />
-        </>
-      )}
-      {SCIENTIFIC_COMMITTEE.length > 0 && (
-        <>
-          <CardRow members={SCIENTIFIC_COMMITTEE} cardClassName="max-w-48" />
-          <Connector />
-        </>
-      )}
-
-      <CardRow members={OTHER_HEADS} cardClassName="max-w-48" />
+      <div className="w-full flex flex-wrap justify-center">
+        {HEADS.map((member, i) => (
+          <div key={`${member.role}-${member.name}`} className="relative w-1/2 sm:w-56 px-2 sm:px-3 pt-6 flex">
+            {HEADS.length > 1 && (
+              <div
+                aria-hidden="true"
+                className={`absolute top-0 h-0.5 bg-primary opacity-40 ${i === 0 ? "left-1/2" : "left-0"} ${i === HEADS.length - 1 ? "right-1/2" : "right-0"}`}
+              />
+            )}
+            <div aria-hidden="true" className="absolute top-0 left-1/2 -translate-x-1/2 h-6 w-0.5 bg-primary opacity-40" />
+            <MemberCard member={member} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
