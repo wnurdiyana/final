@@ -39,7 +39,7 @@ const PROGRAMME: Session[] = [
   {
     time: "09:30",
     end: "10:15",
-    title: "Keynote I — Global Air Quality Challenges and the Role of Advanced Particle Monitoring",
+    title: "Keynote I: Global Air Quality Challenges and the Role of Advanced Particle Monitoring",
     type: "keynote",
     speaker: "TBC",
     affiliation: "Particles Plus, USA",
@@ -51,7 +51,7 @@ const PROGRAMME: Session[] = [
   {
     time: "10:15",
     end: "11:00",
-    title: "Keynote II — Airborne Particulates and Urban Health: Lessons from Southeast Asia",
+    title: "Keynote II: Airborne Particulates and Urban Health: Lessons from Southeast Asia",
     type: "keynote",
     speaker: "TBC",
     affiliation: "Universiti Putra Malaysia",
@@ -70,7 +70,7 @@ const PROGRAMME: Session[] = [
   {
     time: "11:15",
     end: "11:55",
-    title: "Keynote III — Microplastics in the Atmosphere: Detection, Transport and Deposition",
+    title: "Keynote III: Microplastics in the Atmosphere: Detection, Transport and Deposition",
     type: "keynote",
     speaker: "TBC",
     affiliation: "Northumbria University Newcastle, UK",
@@ -82,7 +82,7 @@ const PROGRAMME: Session[] = [
   {
     time: "11:55",
     end: "13:00",
-    title: "Parallel Technical Sessions — Block A",
+    title: "Parallel Technical Sessions, Block A",
     type: "parallel",
     room: "Rooms 1 & 2, Level 3",
     abstract:
@@ -98,7 +98,7 @@ const PROGRAMME: Session[] = [
   {
     time: "14:00",
     end: "14:40",
-    title: "Plenary — Smart Sensors and AI-Driven Air Quality Modelling",
+    title: "Plenary: Smart Sensors and AI-Driven Air Quality Modelling",
     type: "plenary",
     speaker: "TBC",
     affiliation: "Asian Institute of Technology, Thailand",
@@ -110,7 +110,7 @@ const PROGRAMME: Session[] = [
   {
     time: "14:40",
     end: "15:20",
-    title: "Plenary — Marine Emissions and Transboundary Air Pollution in ASEAN Waters",
+    title: "Plenary: Marine Emissions and Transboundary Air Pollution in ASEAN Waters",
     type: "plenary",
     speaker: "TBC",
     affiliation: "GreenFleet Maritime",
@@ -129,7 +129,7 @@ const PROGRAMME: Session[] = [
   {
     time: "15:35",
     end: "16:30",
-    title: "Parallel Technical Sessions — Block B",
+    title: "Parallel Technical Sessions, Block B",
     type: "parallel",
     room: "Rooms 1, 2 & 3, Level 3",
     abstract:
@@ -237,7 +237,7 @@ function SessionCard({ s, index }: { s: Session; index: number }) {
             <div className="font-medium text-sm text-slate-600">{s.title}</div>
             {s.room && <div className="text-xs text-muted-foreground">{s.room}</div>}
           </div>
-          <div className="ml-auto text-xs text-muted-foreground font-mono">{s.time}–{s.end}</div>
+          <div className="ml-auto text-xs text-muted-foreground font-mono">{s.time} to {s.end}</div>
         </div>
       </div>
     );
@@ -247,7 +247,7 @@ function SessionCard({ s, index }: { s: Session; index: number }) {
     <div className="flex items-start gap-4">
       <div className="w-20 flex-shrink-0 text-right pt-4">
         <span className="text-sm font-mono font-semibold text-foreground">{s.time}</span>
-        <div className="text-xs text-muted-foreground font-mono">–{s.end}</div>
+        <div className="text-xs text-muted-foreground font-mono">to {s.end}</div>
       </div>
       <div className="w-px self-stretch bg-slate-200 flex-shrink-0 relative mt-2">
         <div className={`absolute -left-1.5 top-4 w-3 h-3 rounded-full border-2 border-white shadow ${cfg.dot}`} />
@@ -323,7 +323,7 @@ export default function Programme() {
             Conference <span className="gradient-text">Programme</span>
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl leading-relaxed mb-8">
-            Two days of keynotes, plenary talks, parallel technical sessions and networking — in Putrajaya, Malaysia.
+            Two days of keynotes, plenary talks, parallel technical sessions and networking in Putrajaya, Malaysia.
           </p>
 
           {/* Stats bar */}

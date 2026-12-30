@@ -249,7 +249,7 @@ function ReviewCard({
       {open && (
         <div className="border-t border-slate-100 px-6 py-5 space-y-5">
           <div className="grid sm:grid-cols-2 gap-3 text-sm">
-            <div><span className="text-muted-foreground">Keywords:</span> {assignment.paper.keywords || "—"}</div>
+            <div><span className="text-muted-foreground">Keywords:</span> {assignment.paper.keywords || "N/A"}</div>
             <div><span className="text-muted-foreground">Assigned:</span> {new Date(assignment.assigned_at).toLocaleDateString()}</div>
           </div>
           {assignment.paper.has_file ? (

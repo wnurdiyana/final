@@ -266,7 +266,7 @@ export default function Dashboard() {
             <section className="bg-white rounded-2xl border border-cyan-100 shadow-sm p-6 sm:p-8">
               <h2 className="text-lg font-bold mb-4">Registration Details</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <Detail label="Category" value={registration.category} />
+                <Detail label="Category" value={registration.category?.replace(/ — (.+)$/, " ($1)")} />
                 <Detail label="Role" value={registration.sub_role} />
                 <Detail label="Affiliation" value={registration.affiliation} />
                 <Detail label="Country" value={registration.country} />
