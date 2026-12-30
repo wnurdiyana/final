@@ -7,7 +7,6 @@ type Member = {
   photo: string;
   initials: string;
   url: string;
-  linkLabel: string;
 };
 
 // To add someone: put their photo in public/committee/ and add an entry here.
@@ -19,7 +18,6 @@ const COMMITTEE: Member[] = [
     photo: "/committee/juliana-jalaludin.jpg",
     initials: "JJ",
     url: "https://profile.upm.edu.my/juliana",
-    linkLabel: "View profile",
   },
   {
     role: "Co-Chair",
@@ -28,7 +26,6 @@ const COMMITTEE: Member[] = [
     photo: "/committee/kasturi-kanniah.jpg",
     initials: "KK",
     url: "https://www.utm.my/directory/staff/kasturi",
-    linkLabel: "View profile",
   },
   {
     role: "Head of Scientific",
@@ -37,7 +34,6 @@ const COMMITTEE: Member[] = [
     photo: "/committee/mohd-shahrul.jpg",
     initials: "MS",
     url: "https://ukmsarjana.ukm.my/main/lihat_profil/SzAyMDE2NA==",
-    linkLabel: "View profile",
   },
   {
     role: "Head of Media",
@@ -45,8 +41,7 @@ const COMMITTEE: Member[] = [
     affiliation: "Universiti Malaysia Terengganu (UMT)",
     photo: "/committee/wan-nurdiyana.jpg",
     initials: "WN",
-    url: "/cv/wan-nurdiyana-cv.pdf",
-    linkLabel: "View CV",
+    url: "https://ftkk.umt.edu.my/wp-content/uploads/2024/10/nurdiyana_cv.pdf",
   },
 ];
 
@@ -80,9 +75,8 @@ function MemberCard({ member, index, visible }: { member: Member; index: number;
       </div>
       <div className="p-6 flex flex-col flex-1">
         <div className="text-xs font-semibold uppercase tracking-wider text-primary mb-2">{member.role}</div>
-        <div className="font-bold text-lg leading-snug mb-1">{member.name}</div>
-        <div className="text-sm text-muted-foreground mb-4">{member.affiliation}</div>
-        <div className="mt-auto text-sm font-semibold text-primary group-hover:underline">{member.linkLabel} →</div>
+        <div className="font-bold text-lg leading-snug mb-1 group-hover:text-primary group-hover:underline">{member.name}</div>
+        <div className="text-sm text-muted-foreground">{member.affiliation}</div>
       </div>
     </a>
   );
