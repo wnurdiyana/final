@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ANIL_BIO, JULIANA_BIO, KHAIRUL_BIO, NURDIYANA_BIO } from "./committeeBios";
 
 type Member = {
   role: string;
@@ -8,6 +9,7 @@ type Member = {
   initials: string;
   url: string;
   summary: { label: string; text: string }[];
+  bio: string[];
 };
 
 // Listed in order of rank. To add someone, put their photo in public/committee/
@@ -20,10 +22,11 @@ const CHAIRMAN: Member = {
   initials: "JJ",
   url: "https://profile.upm.edu.my/juliana",
   summary: [
-    { label: "Position", text: "Professor, Faculty of Medicine and Health Sciences" },
+    { label: "Position", text: "Professor of Environmental Health, Faculty of Medicine and Health Sciences" },
     { label: "Expertise", text: "Air quality and health impact, indoor air quality, children's environmental health" },
-    { label: "Highlight", text: "More than 150 journal papers since 2010" },
+    { label: "Highlight", text: "First Malaysian recipient of the EPIC Air Quality Fund, University of Chicago" },
   ],
+  bio: JULIANA_BIO,
 };
 
 const CO_CHAIR: Member = {
@@ -36,8 +39,9 @@ const CO_CHAIR: Member = {
   summary: [
     { label: "Position", text: "Professor of Air Quality Management and Net Zero" },
     { label: "Expertise", text: "Air pollution monitoring and modelling, transport emissions, exposure and health" },
-    { label: "Highlight", text: "Member of the UK Government's Air Quality Expert Group (DEFRA)" },
+    { label: "Highlight", text: "Commissioner, Global Commission on Healthy Indoor Air" },
   ],
+  bio: ANIL_BIO,
 };
 
 // Shown side by side under the Chairman and Co-Chair, in this order. Add Technical,
@@ -52,9 +56,10 @@ const HEADS: Member[] = [
     url: "https://mestech.unikl.edu.my/home/academic/eosh-academic/",
     summary: [
       { label: "Position", text: "Senior Lecturer, Institute of Medical Science Technology" },
-      { label: "Expertise", text: "Environmental health" },
+      { label: "Expertise", text: "Environmental health, indoor air quality, respiratory health of school children" },
       { label: "Education", text: "Master of Community Health Science (Environmental Health), Universiti Kebangsaan Malaysia" },
     ],
+    bio: KHAIRUL_BIO,
   },
   {
     role: "Head of Media",
@@ -68,11 +73,14 @@ const HEADS: Member[] = [
       { label: "Expertise", text: "Marine diesel engines, alternative fuels, emissions control, air quality" },
       { label: "Highlight", text: "Honorary Secretary, Clean Air Forum Society of Malaysia (MyCAS)" },
     ],
+    bio: NURDIYANA_BIO,
   },
 ];
 
 function MemberCard({ member }: { member: Member }) {
-  const cardRef = useRef<HTMLAnchorElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [visible, setVisible] = useState(false);
   const [photoFailed, setPhotoFailed] = useState(false);
 
@@ -92,15 +100,18 @@ function MemberCard({ member }: { member: Member }) {
     return () => observer.disconnect();
   }, []);
 
+  const profileLink = { href: member.url, target: "_blank", rel: "noopener noreferrer" };
+
   return (
-    <a
+    <div
       ref={cardRef}
-      href={member.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="group w-full bg-white rounded-2xl border border-cyan-100 shadow-sm overflow-hidden flex flex-col sm:flex-row hover:shadow-xl hover:-translate-y-1 transition-all"
+      className="group w-full bg-white rounded-2xl border border-cyan-100 shadow-sm overflow-hidden flex flex-col sm:flex-row hover:shadow-xl transition-shadow"
     >
-      <div className="relative aspect-square sm:aspect-auto sm:w-44 sm:min-h-56 flex-shrink-0 overflow-hidden bg-gradient-to-b from-cyan-50 to-emerald-100">
+      <a
+        {...profileLink}
+        aria-label={`${member.name}, open profile`}
+        className="block relative aspect-square sm:aspect-auto sm:w-44 sm:min-h-56 flex-shrink-0 overflow-hidden bg-gradient-to-b from-cyan-50 to-emerald-100"
+      >
         <div className={`committee-photo absolute inset-0 ${visible ? "is-visible" : ""}`}>
           {photoFailed ? (
             <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary to-secondary text-white text-6xl font-bold">
@@ -109,18 +120,18 @@ function MemberCard({ member }: { member: Member }) {
           ) : (
             <img
               src={member.photo}
-              alt={member.name}
+              alt=""
               onError={() => setPhotoFailed(true)}
               className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
             />
           )}
         </div>
-      </div>
-      <div className="p-5 flex-1">
+      </a>
+      <div className="p-5 flex-1 flex flex-col items-start">
         <div className="text-xs font-semibold uppercase tracking-wider text-primary mb-1">{member.role}</div>
-        <div className="font-bold text-lg leading-snug mb-1 group-hover:text-primary group-hover:underline">{member.name}</div>
+        <a {...profileLink} className="font-bold text-lg leading-snug mb-1 hover:text-primary hover:underline">{member.name}</a>
         <div className="text-sm text-muted-foreground">{member.affiliation}</div>
-        <dl className="mt-3 pt-3 border-t border-cyan-100 space-y-2 text-sm leading-snug">
+        <dl className="w-full mt-3 pt-3 border-t border-cyan-100 space-y-2 text-sm leading-snug">
           {member.summary.map((item) => (
             <div key={item.label}>
               <dt className="text-xs font-semibold text-muted-foreground">{item.label}</dt>
@@ -128,8 +139,49 @@ function MemberCard({ member }: { member: Member }) {
             </div>
           ))}
         </dl>
+        <div className="mt-auto pt-4">
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.showModal()}
+            aria-label={`Read more about ${member.name}`}
+            className="px-4 py-2 rounded-full bg-accent text-accent-foreground text-sm font-semibold hover:bg-primary hover:text-primary-foreground transition-colors"
+          >
+            Read more
+          </button>
+        </div>
       </div>
-    </a>
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+        className="w-[calc(100%-2rem)] max-w-3xl max-h-[85vh] p-0 rounded-2xl bg-white text-foreground shadow-2xl overflow-y-auto overscroll-contain backdrop:bg-slate-900/60"
+      >
+        <div className="sticky top-0 bg-white border-b border-cyan-100 px-5 sm:px-8 py-4 flex items-center gap-4">
+          {!photoFailed && <img src={member.photo} alt="" className="w-16 h-16 rounded-full object-cover object-top flex-shrink-0" />}
+          <div className="flex-1 min-w-0">
+            <div className="text-xs font-semibold uppercase tracking-wider text-primary">{member.role}</div>
+            <h3 id={titleId} className="font-bold text-lg sm:text-xl leading-snug">
+              <a {...profileLink} className="hover:text-primary hover:underline">{member.name}</a>
+            </h3>
+            <div className="text-sm text-muted-foreground">{member.affiliation}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Close"
+            className="self-start w-10 h-10 rounded-full text-2xl leading-none text-muted-foreground hover:bg-cyan-50 flex-shrink-0"
+          >
+            ×
+          </button>
+        </div>
+        <div className="px-5 sm:px-8 py-6 space-y-4 leading-relaxed">
+          {member.bio.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
+      </dialog>
+    </div>
   );
 }
 
