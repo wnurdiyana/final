@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import klccBg from "@assets/PWB_BG_1777859070413.png";
 import VisitorCounter from "../components/VisitorCounter";
+import Committee from "../components/Committee";
 
 const logoUrl = "/logo.png";
 const particlesPlusLogo = "/particles-plus-logo.png";
@@ -15,6 +16,7 @@ const NAV = [
   { id: "dates", label: "Important Dates" },
   { id: "registration", label: "Registration" },
   { id: "organizers", label: "Organizers" },
+  { id: "committee", label: "Committee" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -158,7 +160,7 @@ function Header({ active, onNav }: { active: string; onNav: (id: string) => void
             <div className="text-[10px] text-muted-foreground tracking-wide uppercase">Putrajaya · 27 & 28 Sep 2027</div>
           </div>
         </button>
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden xl:flex items-center gap-1">
           {NAV.map((n) => (
             <button
               key={n.id}
@@ -174,14 +176,14 @@ function Header({ active, onNav }: { active: string; onNav: (id: string) => void
             Programme
           </Link>
         </nav>
-        <button className="lg:hidden p-2 rounded-md hover:bg-cyan-50" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
+        <button className="xl:hidden p-2 rounded-md hover:bg-cyan-50" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
           <div className="w-6 h-0.5 bg-foreground mb-1.5" />
           <div className="w-6 h-0.5 bg-foreground mb-1.5" />
           <div className="w-6 h-0.5 bg-foreground" />
         </button>
       </div>
       {open && (
-        <div className="lg:hidden bg-white border-t border-cyan-100 px-4 py-3 flex flex-col gap-1">
+        <div className="xl:hidden bg-white border-t border-cyan-100 px-4 py-3 flex flex-col gap-1">
           {NAV.map((n) => (
             <button key={n.id} onClick={() => { onNav(n.id); setOpen(false); }} className="text-left px-4 py-2 rounded-md hover:bg-cyan-50 text-sm font-medium">
               {n.label}
@@ -907,6 +909,9 @@ export default function Home() {
         <Dates />
         <Registration />
         <Organizers />
+        <Section id="committee" kicker="Organising Committee" title="Meet the committee.">
+          <Committee />
+        </Section>
         <Contact />
       </main>
       <Footer />
