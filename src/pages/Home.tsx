@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "wouter";
 import klccBg from "@assets/PWB_BG_1777859070413.png";
 import VisitorCounter from "../components/VisitorCounter";
+import Committee from "../components/Committee";
 
 const logoUrl = "/logo.png";
 const particlesPlusLogo = "/particles-plus-logo.png";
@@ -15,6 +16,7 @@ const NAV = [
   { id: "dates", label: "Important Dates" },
   { id: "registration", label: "Registration" },
   { id: "organizers", label: "Organizers" },
+  { id: "committee", label: "Committee" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -26,11 +28,11 @@ const THEMES = [
   "Characterisation of Air Pollution Sources and Emissions Using Advanced Monitoring Technologies",
 ];
 
-type Organizer = { role: string; name: string; logo: string; url: string };
+type Organizer = { role: string; name: string; logo: string; url: string; logoClass: string };
 const ORGANIZERS: Organizer[] = [
-  { role: "Lead Organiser", name: "Particles Plus", logo: particlesPlusLogo, url: "https://www.particlesplus.com" },
-  { role: "Academic Co-Organiser", name: "Universiti Putra Malaysia", logo: upmLogo, url: "https://www.upm.edu.my" },
-  { role: "Research Co-Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk" },
+  { role: "Lead Organiser", name: "Particles Plus", logo: particlesPlusLogo, url: "https://www.particlesplus.com", logoClass: "h-36" },
+  { role: "Academic Co-Organiser", name: "Universiti Putra Malaysia", logo: upmLogo, url: "https://www.upm.edu.my", logoClass: "h-28" },
+  { role: "Research Co-Organiser", name: "Northumbria University Newcastle", logo: northumbriaLogo, url: "https://www.northumbria.ac.uk", logoClass: "h-36" },
 ];
 
 type Partner = { name: string; logo?: string; url?: string };
@@ -158,7 +160,7 @@ function Header({ active, onNav }: { active: string; onNav: (id: string) => void
             <div className="text-[10px] text-muted-foreground tracking-wide uppercase">Putrajaya · 27 & 28 Sep 2027</div>
           </div>
         </button>
-        <nav className="hidden lg:flex items-center gap-1">
+        <nav className="hidden xl:flex items-center gap-1">
           {NAV.map((n) => (
             <button
               key={n.id}
@@ -174,14 +176,14 @@ function Header({ active, onNav }: { active: string; onNav: (id: string) => void
             Programme
           </Link>
         </nav>
-        <button className="lg:hidden p-2 rounded-md hover:bg-cyan-50" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
+        <button className="xl:hidden p-2 rounded-md hover:bg-cyan-50" onClick={() => setOpen((v) => !v)} aria-label="Toggle menu">
           <div className="w-6 h-0.5 bg-foreground mb-1.5" />
           <div className="w-6 h-0.5 bg-foreground mb-1.5" />
           <div className="w-6 h-0.5 bg-foreground" />
         </button>
       </div>
       {open && (
-        <div className="lg:hidden bg-white border-t border-cyan-100 px-4 py-3 flex flex-col gap-1">
+        <div className="xl:hidden bg-white border-t border-cyan-100 px-4 py-3 flex flex-col gap-1">
           {NAV.map((n) => (
             <button key={n.id} onClick={() => { onNav(n.id); setOpen(false); }} className="text-left px-4 py-2 rounded-md hover:bg-cyan-50 text-sm font-medium">
               {n.label}
@@ -222,7 +224,7 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
             <button onClick={() => onNav("registration")} className="px-7 py-3.5 rounded-full border border-slate-300 text-slate-700 bg-white/80 font-semibold shadow-sm hover:bg-white hover:-translate-y-0.5 transition-all">Submit Abstract</button>
           </div>
         </div>
-        <div className="relative flex justify-center items-center">
+        <div className="relative flex justify-center items-center mb-24 lg:mb-0">
           <div className="absolute inset-0 bg-gradient-radial from-white/50 via-white/15 to-transparent blur-3xl" />
           <div className="float-anim bg-white/95 rounded-[2rem] flex items-center justify-center p-6 shadow-2xl border border-white/60">
             <img
@@ -231,6 +233,15 @@ function Hero({ onNav }: { onNav: (id: string) => void }) {
               className="block max-w-[320px] w-full h-auto object-contain"
             />
           </div>
+          <a
+            href="https://www.particlesplus.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Visit the Particles Plus website"
+            className="float-anim-alt absolute -bottom-28 right-2 sm:right-8 w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-white shadow-2xl border border-white/60 flex items-center justify-center"
+          >
+            <img src={particlesPlusLogo} alt="Particles Plus" className="w-20 sm:w-24 h-auto object-contain" />
+          </a>
         </div>
       </div>
     </section>
@@ -755,31 +766,28 @@ function Field({ label, name, type = "text", required, placeholder }: { label: s
 function Organizers() {
   return (
     <Section id="organizers" kicker="Organised By" title="Meet the organizers.">
-      <div className="grid sm:grid-cols-3 gap-6 mb-16">
-        {ORGANIZERS.map((o, i) => {
-          const card = (
-            <div className="group bg-white p-8 rounded-2xl border border-cyan-100 shadow-sm flex flex-col items-center text-center gap-5 hover:shadow-xl hover:-translate-y-1 transition-all">
-              <div className="w-48 h-32 rounded-2xl bg-slate-50 border border-cyan-100 flex items-center justify-center p-4 shadow-sm">
-                {o.logo
-                  ? <img src={o.logo} alt={o.name} className="max-h-full max-w-full object-contain" />
-                  : <span className="text-2xl font-bold text-primary">{o.name.split(" ").map(w => w[0]).join("").slice(0, 3)}</span>
-                }
-              </div>
-              <div>
-                <div className="font-bold text-lg mb-1">{o.name}</div>
-                <div className="text-sm text-muted-foreground">{o.role}</div>
-              </div>
-              {o.url && (
-                <div className="text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-                  Visit website →
-                </div>
-              )}
+      <div className="flex flex-col md:flex-row flex-wrap items-center justify-around gap-x-10 gap-y-14 mb-20">
+        {ORGANIZERS.map((o) => (
+          <a
+            key={o.name}
+            href={o.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Visit the ${o.name} website`}
+            className="group flex flex-col items-center text-center"
+          >
+            <div className="h-36 flex items-center justify-center mb-4">
+              {/* Multiply hides the white background of the logo files. */}
+              <img
+                src={o.logo}
+                alt={o.name}
+                className={`${o.logoClass} w-auto max-w-full object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-110`}
+              />
             </div>
-          );
-          return o.url
-            ? <a key={i} href={o.url} target="_blank" rel="noopener noreferrer" className="block">{card}</a>
-            : <div key={i}>{card}</div>;
-        })}
+            <div className="text-xs font-semibold uppercase tracking-wider text-primary mb-1">{o.role}</div>
+            <div className="font-bold text-lg group-hover:text-primary transition-colors">{o.name}</div>
+          </a>
+        ))}
       </div>
 
       <div>
@@ -907,6 +915,9 @@ export default function Home() {
         <Dates />
         <Registration />
         <Organizers />
+        <Section id="committee" kicker="Organising Committee" title="Meet the committee.">
+          <Committee />
+        </Section>
         <Contact />
       </main>
       <Footer />
