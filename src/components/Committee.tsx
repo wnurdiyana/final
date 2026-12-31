@@ -1,21 +1,23 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { ANIL_BIO, FAHIMAH_BIO, FASEEHA_BIO, JULIANA_BIO, KHAIRUL_BIO, NURDIYANA_BIO } from "./committeeBios";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { ANIL_BIO, FAHIMAH_BIO, FASEEHA_BIO, JULIANA_BIO, KASTURI_BIO, KHAIRUL_BIO, NURDIYANA_BIO, SHAHRUL_BIO, TEZARA_BIO } from "./committeeBios";
 
 type Member = {
   role: string;
   name: string;
-  affiliation: string;
+  affiliation?: string;
   photo?: string;
   initials: string;
-  url: string;
-  summary: { label: string; text: string }[];
-  bio: string[];
+  url?: string;
+  summary?: { label: string; text: string }[];
+  bio?: string[];
 };
 
 // Listed in order of rank. To add someone, put their photo in public/committee/
-// and add an entry in the matching place below.
-const CHAIRMAN: Member = {
-  role: "Chairman",
+// and add an entry in the matching place below. Only role, name and initials are
+// required: without a photo the card shows the initials, and without a url or bio
+// it has no link or "Read more" button.
+const CHAIRPERSON: Member = {
+  role: "Chairperson",
   name: "Professor Dr. Juliana Jalaludin",
   affiliation: "Universiti Putra Malaysia (UPM)",
   photo: "/committee/juliana-jalaludin.jpg",
@@ -44,7 +46,6 @@ const CO_CHAIR: Member = {
   bio: ANIL_BIO,
 };
 
-// Shown under the Chairman and Co-Chair. Without a photo, a card shows the initials.
 const SECRETARIAT: Member[] = [
   {
     role: "Secretary",
@@ -61,7 +62,7 @@ const SECRETARIAT: Member[] = [
     bio: FASEEHA_BIO,
   },
   {
-    role: "Co-Secretary",
+    role: "Treasurer",
     name: "Fahimah Hashim",
     affiliation: "Universiti Putra Malaysia (UPM)",
     photo: "/committee/fahimah-hashim.jpg",
@@ -76,25 +77,28 @@ const SECRETARIAT: Member[] = [
   },
 ];
 
-// Shown side by side under the Secretariat, in this order. Add Technical,
-// Logistic, Registration & Protocol, etc. here.
-const HEADS: Member[] = [
+const REGISTRATION: Member[] = [
+  { role: "Registration", name: "Dr. Nurul Ashraf", initials: "NA" },
+  { role: "Registration", name: "Dr. Nor Aniza Ibrahim", initials: "NI" },
+];
+
+const EXHIBITION_AND_MEDIA: Member[] = [
   {
-    role: "Scientific",
-    name: "Dr. Khairul Nizam Mohd Isa",
-    affiliation: "Universiti Kuala Lumpur (UniKL)",
-    photo: "/committee/khairul-nizam.jpg",
-    initials: "KN",
-    url: "https://mestech.unikl.edu.my/home/academic/eosh-academic/",
+    role: "Exhibition",
+    name: "Professor Dr. Mohd Shahrul Mohd Nadzir",
+    affiliation: "Universiti Kebangsaan Malaysia (UKM)",
+    photo: "/committee/mohd-shahrul.jpg",
+    initials: "MS",
+    url: "https://ukmsarjana.ukm.my/main/lihat_profil/SzAyMDE2NA==",
     summary: [
-      { label: "Position", text: "Senior Lecturer, Institute of Medical Science Technology" },
-      { label: "Expertise", text: "Environmental health, indoor air quality, respiratory health of school children" },
-      { label: "Education", text: "Master of Community Health Science (Environmental Health), Universiti Kebangsaan Malaysia" },
+      { label: "Department", text: "Earth and Environmental Sciences" },
+      { label: "Expertise", text: "Atmospheric science, air quality, climate change, low-cost sensors" },
+      { label: "Education", text: "PhD in Atmospheric Science, Universiti Malaya" },
     ],
-    bio: KHAIRUL_BIO,
+    bio: SHAHRUL_BIO,
   },
   {
-    role: "Head of Media",
+    role: "Head of Media and Publicity",
     name: "Dr. Wan Nurdiyana Wan Mansor",
     affiliation: "Universiti Malaysia Terengganu (UMT)",
     photo: "/committee/wan-nurdiyana.jpg",
@@ -107,6 +111,59 @@ const HEADS: Member[] = [
     ],
     bio: NURDIYANA_BIO,
   },
+];
+
+const SCIENTIFIC_TEAM: Member[] = [
+  {
+    role: "Scientific Team",
+    name: "Professor Dr. Tezara Cionita",
+    affiliation: "INTI International University",
+    initials: "TC",
+    url: "https://www.researchgate.net/profile/Tezara-Cionita-2",
+    summary: [
+      { label: "Position", text: "Professor, Faculty of Engineering and Quantity Surveying" },
+      { label: "Expertise", text: "Sustainable composite materials, natural fillers" },
+      { label: "Education", text: "PhD in Mechanical Engineering" },
+    ],
+    bio: TEZARA_BIO,
+  },
+  {
+    role: "Scientific Team",
+    name: "Professor Dr. Kasturi Devi Kanniah",
+    affiliation: "Universiti Teknologi Malaysia (UTM)",
+    photo: "/committee/kasturi-kanniah.jpg",
+    initials: "KK",
+    url: "https://www.utm.my/directory/staff/kasturi",
+    summary: [
+      { label: "Position", text: "Professor, Faculty of Built Environment and Surveying" },
+      { label: "Expertise", text: "Remote sensing, atmospheric aerosols, carbon cycle, climate change" },
+      { label: "Highlight", text: "Associate Editor, International Journal of Remote Sensing" },
+    ],
+    bio: KASTURI_BIO,
+  },
+  {
+    role: "Scientific Team",
+    name: "Dr. Khairul Nizam Mohd Isa",
+    affiliation: "Universiti Kuala Lumpur (UniKL)",
+    photo: "/committee/khairul-nizam.jpg",
+    initials: "KN",
+    url: "https://mestech.unikl.edu.my/home/academic/eosh-academic/",
+    summary: [
+      { label: "Position", text: "Senior Lecturer, Institute of Medical Science Technology" },
+      { label: "Expertise", text: "Environmental health, indoor air quality, respiratory health of school children" },
+      { label: "Education", text: "Master of Community Health Science (Environmental Health), Universiti Kebangsaan Malaysia" },
+    ],
+    bio: KHAIRUL_BIO,
+  },
+  { role: "Scientific Team", name: "Dr. Norhaziqah Kamaludin", initials: "NK" },
+];
+
+// Groups under the Chairperson and Co-Chair, from top to bottom.
+const GROUPS: { title: string; members: Member[] }[] = [
+  { title: "Secretariat", members: SECRETARIAT },
+  { title: "Registration", members: REGISTRATION },
+  { title: "Exhibition and Media", members: EXHIBITION_AND_MEDIA },
+  { title: "Scientific Team", members: SCIENTIFIC_TEAM },
 ];
 
 function MemberCard({ member }: { member: Member }) {
@@ -133,45 +190,52 @@ function MemberCard({ member }: { member: Member }) {
   }, []);
 
   const profileLink = { href: member.url, target: "_blank", rel: "noopener noreferrer" };
+  const hasDetails = Boolean(member.photo || member.summary);
+  const photoClass = `block relative ${hasDetails ? "aspect-square sm:min-h-56" : "h-32 sm:min-h-36"} sm:aspect-auto sm:h-auto sm:w-44 flex-shrink-0 overflow-hidden bg-gradient-to-b from-cyan-50 to-emerald-100`;
+  const photo = (
+    <div className={`committee-photo absolute inset-0 ${visible ? "is-visible" : ""}`}>
+      {photoFailed ? (
+        <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary to-secondary text-white text-6xl font-bold">
+          {member.initials}
+        </div>
+      ) : (
+        <img
+          src={member.photo}
+          alt=""
+          onError={() => setPhotoFailed(true)}
+          className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+        />
+      )}
+    </div>
+  );
 
   return (
     <div
       ref={cardRef}
       className="group w-full bg-white rounded-2xl border border-cyan-100 shadow-sm overflow-hidden flex flex-col sm:flex-row hover:shadow-xl transition-shadow"
     >
-      <a
-        {...profileLink}
-        aria-label={`${member.name}, open profile`}
-        className="block relative aspect-square sm:aspect-auto sm:w-44 sm:min-h-56 flex-shrink-0 overflow-hidden bg-gradient-to-b from-cyan-50 to-emerald-100"
-      >
-        <div className={`committee-photo absolute inset-0 ${visible ? "is-visible" : ""}`}>
-          {photoFailed ? (
-            <div className="h-full w-full flex items-center justify-center bg-gradient-to-br from-primary to-secondary text-white text-6xl font-bold">
-              {member.initials}
-            </div>
-          ) : (
-            <img
-              src={member.photo}
-              alt=""
-              onError={() => setPhotoFailed(true)}
-              className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
-            />
-          )}
-        </div>
-      </a>
+      {member.url ? (
+        <a {...profileLink} aria-label={`${member.name}, open profile`} className={photoClass}>{photo}</a>
+      ) : (
+        <div aria-hidden="true" className={photoClass}>{photo}</div>
+      )}
       <div className="p-5 flex-1 flex flex-col items-start">
         <div className="text-xs font-semibold uppercase tracking-wider text-primary mb-1">{member.role}</div>
-        <a {...profileLink} className="font-bold text-lg leading-snug mb-1 hover:text-primary hover:underline">{member.name}</a>
-        <div className="text-sm text-muted-foreground">{member.affiliation}</div>
-        <dl className="w-full mt-3 pt-3 border-t border-cyan-100 space-y-2 text-sm leading-snug">
+        {member.url ? (
+          <a {...profileLink} className="font-bold text-lg leading-snug mb-1 hover:text-primary hover:underline">{member.name}</a>
+        ) : (
+          <div className="font-bold text-lg leading-snug">{member.name}</div>
+        )}
+        {member.affiliation && <div className="text-sm text-muted-foreground">{member.affiliation}</div>}
+        {member.summary && <dl className="w-full mt-3 pt-3 border-t border-cyan-100 space-y-2 text-sm leading-snug">
           {member.summary.map((item) => (
             <div key={item.label}>
               <dt className="text-xs font-semibold text-muted-foreground">{item.label}</dt>
               <dd className="text-foreground">{item.text}</dd>
             </div>
           ))}
-        </dl>
-        <div className="mt-auto pt-4">
+        </dl>}
+        {member.bio && <div className="mt-auto pt-4">
           <button
             type="button"
             onClick={() => dialogRef.current?.showModal()}
@@ -180,10 +244,10 @@ function MemberCard({ member }: { member: Member }) {
           >
             Read more
           </button>
-        </div>
+        </div>}
       </div>
 
-      <dialog
+      {member.bio && <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
         onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
@@ -212,7 +276,7 @@ function MemberCard({ member }: { member: Member }) {
             <p key={paragraph}>{paragraph}</p>
           ))}
         </div>
-      </dialog>
+      </dialog>}
     </div>
   );
 }
@@ -251,21 +315,22 @@ function MemberRow({ members, continues = false }: { members: Member[]; continue
 export default function Committee() {
   return (
     <div className="flex flex-col items-center">
-      {/* Chairman and Co-Chair share the same rank, joined by a line on wide screens. */}
+      {/* Chairperson and Co-Chair share the same rank, joined by a line on wide screens. */}
       <div className="relative w-full max-w-xl lg:max-w-6xl grid lg:grid-cols-2 gap-6 lg:gap-12">
         <div aria-hidden="true" className={`${LINE} hidden lg:block top-1/2 left-1/2 -translate-x-1/2 h-0.5 w-12`} />
         <div aria-hidden="true" className={`${LINE} hidden lg:block top-1/2 bottom-0 left-1/2 -translate-x-1/2 w-0.5`} />
-        <MemberCard member={CHAIRMAN} />
+        <MemberCard member={CHAIRPERSON} />
         <MemberCard member={CO_CHAIR} />
       </div>
-      <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
 
-      <div className="mb-4 lg:mb-0 px-5 py-1.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold">Secretariat</div>
-      <div aria-hidden="true" className="hidden lg:block h-6 w-0.5 bg-primary opacity-40" />
-      <MemberRow members={SECRETARIAT} continues />
-      <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
-
-      <MemberRow members={HEADS} />
+      {GROUPS.map((group, i) => (
+        <Fragment key={group.title}>
+          <div aria-hidden="true" className="h-8 w-0.5 bg-primary opacity-40" />
+          <h3 className="mb-4 lg:mb-0 px-5 py-1.5 rounded-full bg-primary text-primary-foreground text-sm font-semibold">{group.title}</h3>
+          <div aria-hidden="true" className="hidden lg:block h-6 w-0.5 bg-primary opacity-40" />
+          <MemberRow members={group.members} continues={i < GROUPS.length - 1} />
+        </Fragment>
+      ))}
     </div>
   );
 }

@@ -3,7 +3,7 @@ export const JULIANA_BIO = [
   "Professor Dr. Juliana Jalaludin is a distinguished Professor of Environmental Health at the Faculty of Medicine and Health Sciences, Universiti Putra Malaysia (UPM), with more than 28 years of experience in environmental health research, academia, research leadership and policy development.",
   "Her research focuses on air pollution, indoor air quality, aerosol science, environmental and occupational epidemiology, and the health impacts of environmental exposures, particularly among children and vulnerable populations. She has made significant contributions to understanding the health effects of particulate matter and ultrafine particles, traffic-related air pollution, volatile organic compounds, bioaerosols, mould, microplastics and emerging pollutants. Her work combines exposure assessment, respiratory health, biomarkers, epigenetics and advanced air quality monitoring, and increasingly uses artificial intelligence, big data analytics and low-cost sensors. She has contributed to more than 600 scholarly publications.",
   "At the national level, she is an Expert Panel Member of the National Environmental Health Action Plan (NEHAP), Ministry of Health Malaysia, in Technical Working Group 10. She has led initiatives to improve indoor environmental quality in educational institutions, turning scientific evidence into practical guidance that protects children's health.",
-  "Internationally, she is a Global Ambassador of the Global Commission on Healthy Indoor Air, International Advisory Expert to GO AQS, Board Member of the Asia Aerosol Research Assembly (AARA) and Executive Board Member of the Malaysian Association of Environmental Health (MAEH).",
+  "Internationally, she is a Global Ambassador of the Global Commission on Healthy Indoor Air, International Advisory Expert to GO AQS and Board Member of the Asia Aerosol Research Assembly (AARA). She is also active in international networking and collaboration through the Malaysian Society for Environmental Epidemiology (MySEE).",
   "She is the first Malaysian recipient of the EPIC Air Quality Fund from the University of Chicago, and the first Malaysian member of the International Scientific Committee of the International Conference on Air Quality and Environmental Science (ICAAQES), Kuwait. She also received the Best Presenter Award at the World Clean Air Congress 2016 in Busan, South Korea, and several research awards from UPM.",
 ];
 
@@ -42,4 +42,24 @@ export const FAHIMAH_BIO = [
   "Fahimah Hashim is a researcher with the Department of Environmental and Occupational Health at Universiti Putra Malaysia (UPM).",
   "Fahimah completed a Master of Science in 2024 with a study of PM10, carbon monoxide and carbon dioxide inside long-distance coaches. Part of this work was published in 2023 as a study of air pollutant exposure in a long-distance coach in Peninsular Malaysia.",
   "Fahimah is also a co-author of a 2023 study on organophosphate flame retardants and their potential health effects in a young population from southern Taiwan.",
+];
+
+export const SHAHRUL_BIO = [
+  "Professor Dr. Mohd Shahrul Mohd Nadzir is an atmospheric scientist in the Department of Earth and Environmental Sciences at Universiti Kebangsaan Malaysia (UKM), specialising in air quality and climate change.",
+  "His research covers ambient air pollutants such as PM2.5, ozone and mercury, low-cost air quality sensors and their calibration, machine learning for air quality prediction, indoor air quality, vegetation fires and transboundary haze. He has also studied the atmosphere over Antarctica.",
+  "He has led projects on low-cost air quality networks in India and ASEAN, airborne transmission of SARS-CoV-2 in a hospital ward, emissions of refrigerant gases in Malaysia, and pollution sources around a coal-fired power plant.",
+  "He holds a PhD in Atmospheric Science, awarded with distinction, from Universiti Malaya (2012), a Master of Science in Process Engineering and Plant Design from Brandenburg University of Technology Cottbus, Germany (2008), and a Bachelor of Science in Environmental Chemistry from UKM (2005).",
+];
+
+export const TEZARA_BIO = [
+  "Professor Dr. Tezara Cionita is a professor in the Faculty of Engineering and Quantity Surveying at INTI International University, Malaysia, and holds a PhD in Mechanical Engineering.",
+  "Her research focuses on sustainable composite materials. She leads a team at INTI that studies natural fillers for polymer composites, including the use of rudraksha seeds to improve strength and impact resistance.",
+];
+
+export const KASTURI_BIO = [
+  "Professor Dr. Kasturi Devi Kanniah is a professor in the Faculty of Built Environment and Surveying at Universiti Teknologi Malaysia (UTM), where she has worked since 1999. She is also a member of UTM's Centre for Environmental Sustainability and Water Security (IPASA).",
+  "Her research combines field data with satellite remote sensing to study atmospheric aerosols, the carbon cycle, vegetation and climate change, including the role of vegetation in low-carbon cities and in managing air pollution.",
+  "She is an Associate Editor of the International Journal of Remote Sensing and an Editorial Board Member of the International Journal of Geoinformatics. She has also served on the committee of the IEEE Geoscience and Remote Sensing Society Malaysia Chapter.",
+  "She holds a PhD from Monash University, Australia (2009) and a Master of Philosophy from the University of Cambridge, UK, and also studied at Osaka University of Foreign Studies, Japan.",
+  "Her recognition includes a place in the Stanford University list of the top 2% of scientists (2022) and the Low Carbon City Framework Diamond Recognition Award from Malaysia Green Technology Corporation (2017).",
 ];
