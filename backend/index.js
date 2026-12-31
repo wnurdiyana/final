@@ -476,22 +476,27 @@ app.post("/api/admin/reset", async (req, res) => {
   res.json({ ok: true, adminId });
 });
 
-function getInvoiceAmount(category = "") {
-  const lower = category.toLowerCase();
+// Fees in MYR. Keep in step with CATEGORIES in src/pages/Home.tsx.
+const FEES = {
+  industry: { presenter: { early: 600, regular: 700 }, participant: { early: 500, regular: 600 } },
+  academician: { presenter: { early: 500, regular: 600 }, participant: { early: 400, regular: 500 } },
+  student: { presenter: { early: 300, regular: 400 } }
+};
+// First moment after 31 July 2027 in Malaysia.
+const EARLY_BIRD_END = new Date("2027-08-01T00:00:00+08:00");
 
-  if (lower.includes("industry")) {
-    return lower.includes("listener") ? 320 : 400;
-  }
+// The early bird fee depends on when the person registered, not on when the invoice is sent.
+function getInvoiceAmount(registration) {
+  const category = String(registration.category || "").toLowerCase();
+  const fees = Object.entries(FEES).find(([name]) => category.includes(name))?.[1];
+  if (!fees) return 0;
 
-  if (lower.includes("academician")) {
-    return lower.includes("listener") ? 160 : 200;
-  }
-
-  if (lower.includes("student")) {
-    return 100;
-  }
-
-  return 0;
+  // Older registrations say "listener" instead of "participant".
+  const isParticipant = /participant|listener/.test(category)
+    || (!category.includes("presenter") && /participant|listener/i.test(registration.sub_role || ""));
+  const fee = (isParticipant && fees.participant) || fees.presenter;
+  const registeredAt = registration.created_at ? new Date(registration.created_at) : new Date();
+  return registeredAt < EARLY_BIRD_END ? fee.early : fee.regular;
 }
 
 function buildInvoiceEmail(registration, invoice) {
@@ -718,10 +723,23 @@ app.post("/api/admin/registrations/:id/invoice", requireAdmin, FINANCE, async (r
     return res.status(404).json({ error: fetchError?.message || "Registration not found" });
   }
 
+  // Resending keeps the amount the person was already invoiced.
+  const { data: previousInvoices, error: previousError } = await supabase
+    .from("invoices")
+    .select("*")
+    .eq("registration_id", registration.id);
+
+  if (previousError) {
+    return res.status(500).json({ error: previousError.message });
+  }
+
+  const previousInvoice = (previousInvoices || [])
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
+
   const invoice = {
     id: `INV-${new Date().getFullYear()}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
     registration_id: registration.id,
-    amount: getInvoiceAmount(registration.category),
+    amount: Number(previousInvoice?.amount) || getInvoiceAmount(registration),
     status: "Sent"
   };
 
@@ -1227,7 +1245,7 @@ app.post("/api/admin/registrations/:id/payment", requireAdmin, FINANCE, async (r
     .limit(1)
     .maybeSingle();
 
-  const amount = invoice?.amount ?? getInvoiceAmount(registration.category);
+  const amount = invoice?.amount ?? getInvoiceAmount(registration);
   const subject = `Payment received - ${registration.id} - Particles Without Borders 2027`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 32px; color: #0f172a;">
