@@ -167,7 +167,7 @@ async function sendConfirmationEmail(to, name, registrationId, category) {
       <p>Your invoice, payment due date, and payment link will be sent to this email shortly. Abstract notifications will be sent separately.</p>
       <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
       <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 32px 0;" />
-      <p style="color: #94a3b8; font-size: 12px;">Particles Without Borders - KLCC, Kuala Lumpur - 27 & 28 September 2027</p>
+      <p style="color: #94a3b8; font-size: 12px;">Particles Without Borders · Putrajaya, Malaysia · 27 & 28 September 2027</p>
     </div>
   `;
 
@@ -533,7 +533,7 @@ function buildInvoiceEmail(registration, invoice) {
       <p>Please keep your invoice ID and registration ID for payment reference.</p>
       <p>Questions? Email us at <a href="mailto:secretariat@particleswithoutborders.com">secretariat@particleswithoutborders.com</a></p>
       <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 32px 0;" />
-      <p style="color: #94a3b8; font-size: 12px;">Particles Without Borders - KLCC, Kuala Lumpur - 27 & 28 September 2027</p>
+      <p style="color: #94a3b8; font-size: 12px;">Particles Without Borders · Putrajaya, Malaysia · 27 & 28 September 2027</p>
     </div>
   `;
 
