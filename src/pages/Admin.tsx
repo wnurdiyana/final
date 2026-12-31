@@ -197,32 +197,20 @@ function EmailModal({ preview, onClose }: { preview: EmailPreview; onClose: () =
   );
 }
 
-const ACTION_CLS = "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-50 transition-colors";
-// For undoing or repeating something that is already done.
-const QUIET_CLS = "text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 whitespace-nowrap disabled:opacity-50";
-const CELL_CLS = "px-3 py-3 align-top";
+const BTN_CLS = "px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap border disabled:opacity-50 transition-colors";
+const BTN_MAIN = `${BTN_CLS} bg-primary border-primary text-primary-foreground hover:bg-primary/90`;
+const BTN_PLAIN = `${BTN_CLS} bg-white border-slate-300 text-slate-700 hover:bg-slate-50`;
 
-// The Paper, Invoice, Payment and More cells of a row. Each shows the current status first, then what can be done next.
-function StatusCells({
-  reg,
-  token,
-  role,
-  onUpdate,
-  onPreview,
-}: {
+type RegActionProps = {
   reg: Reg;
   token: string;
   role: AdminRole;
   onUpdate: () => void;
   onPreview: (p: EmailPreview) => void;
-}) {
-  const canSubmissions = role === "super" || role === "submissions";
-  const canFinance = role === "super" || role === "finance";
-  const isPaid = reg.payment_status === "Paid";
-  const paperStatus = getPaperStatus(reg);
-  const isAcceptedPresenter = reg.review_status === "Accepted" && (reg.sub_role === "presenter" || !!reg.paper_title);
+};
+
+function useRegActions({ reg, token, onUpdate, onPreview }: Omit<RegActionProps, "role">) {
   const [loading, setLoading] = useState<string | null>(null);
-  const busy = !!loading;
 
   async function callApi(action: string, body: object, key = action) {
     setLoading(key);
@@ -243,107 +231,229 @@ function StatusCells({
     }
   }
 
-  function decide(decision: "Accepted" | "Rejected", question?: string) {
-    if (question && !confirm(question)) return;
-    callApi("decision", { decision }, decision);
+  function decide(decision: "Accepted" | "Rejected") {
+    const current = getPaperStatus(reg);
+    const word = decision.toLowerCase();
+    const question =
+      current === decision
+        ? `Email ${reg.email} again to say the paper is ${word}?`
+        : current === "Pending"
+        ? `Mark this paper as ${word} and email ${reg.email}?`
+        : `This paper is ${current.toLowerCase()}. Change it to ${word} and email ${reg.email}?`;
+    if (confirm(question)) callApi("decision", { decision }, decision);
   }
 
   function sendInvoice() {
-    if (reg.invoice_sent && !confirm(`An invoice was already sent to ${reg.email}.${isPaid ? " They have also paid." : ""} Send it again?`)) return;
-    callApi("invoice", {});
+    const question = reg.invoice_sent
+      ? `An invoice was already sent to ${reg.email}.${reg.payment_status === "Paid" ? " They have also paid." : ""} Send it again?`
+      : `Email the invoice to ${reg.email}?`;
+    if (confirm(question)) callApi("invoice", {});
   }
 
-  const decided = paperStatus === "Accepted" || paperStatus === "Rejected";
-  const opposite = paperStatus === "Accepted" ? "Rejected" : "Accepted";
-  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  function markPaid() {
+    if (!confirm(`Mark ${reg.id} (${reg.name}) as paid?`)) return;
+    const sendReceipt = confirm("Also email a payment receipt to the participant?\n\nOK = send receipt, Cancel = just mark as paid.");
+    callApi("payment", { paid: true, sendReceipt });
+  }
+
+  function markUnpaid() {
+    if (confirm(`Mark ${reg.id} as NOT paid? No email will be sent.`)) callApi("payment", { paid: false });
+  }
+
+  return { loading, busy: !!loading, callApi, decide, sendInvoice, markPaid, markUnpaid };
+}
+
+function PaperLabel({ reg }: { reg: Reg }) {
+  const cfg = PAPER_LABELS[getPaperStatus(reg)];
+  return <StatusLabel tone={cfg.tone}>{cfg.label}</StatusLabel>;
+}
+
+function InvoiceLabel({ reg }: { reg: Reg }) {
+  return <StatusLabel tone={reg.invoice_sent ? "done" : "todo"}>{reg.invoice_sent ? "✓ Invoice sent" : "Invoice not sent"}</StatusLabel>;
+}
+
+function PaymentLabel({ reg }: { reg: Reg }) {
+  const isPaid = reg.payment_status === "Paid";
+  return <StatusLabel tone={isPaid ? "done" : "todo"}>{isPaid ? "✓ Paid" : "Not paid"}</StatusLabel>;
+}
+
+// The one button on each row: whatever this admin should do next for this person.
+function NextStep({ onOpen, ...props }: RegActionProps & { onOpen: () => void }) {
+  const { reg, role } = props;
+  const { loading, busy, sendInvoice, markPaid } = useRegActions(props);
+  const canSubmissions = role === "super" || role === "submissions";
+  const canFinance = role === "super" || role === "finance";
+  const paperStatus = getPaperStatus(reg);
+
+  let label = "View";
+  let action = onOpen;
+  if (canSubmissions && paperStatus === "Pending") {
+    label = "Accept or reject";
+  } else if (canFinance && paperStatus !== "Rejected" && reg.payment_status !== "Paid") {
+    label = reg.invoice_sent ? "Mark as paid" : "Send invoice";
+    action = reg.invoice_sent ? markPaid : sendInvoice;
+  }
 
   return (
-    <>
-      <td className={CELL_CLS} onClick={stop}>
-        <StatusLabel tone={PAPER_LABELS[paperStatus].tone}>{PAPER_LABELS[paperStatus].label}</StatusLabel>
-        {decided && (
-          <div className="text-xs text-muted-foreground mt-1 whitespace-nowrap">
-            {reg.decision_sent ? "Author emailed" : "Author not emailed"}
-          </div>
-        )}
-        {canSubmissions && paperStatus === "Pending" && (
-          <div className="flex gap-1.5 mt-2">
-            <button disabled={busy} onClick={() => decide("Accepted")} className={`${ACTION_CLS} bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>
-              {loading === "Accepted" ? "Sending…" : "Accept"}
-            </button>
-            <button disabled={busy} onClick={() => decide("Rejected")} className={`${ACTION_CLS} bg-white border border-red-300 text-red-700 hover:bg-red-50`}>
-              {loading === "Rejected" ? "Sending…" : "Reject"}
-            </button>
-          </div>
-        )}
-        {canSubmissions && decided && (
-          <div className="flex flex-col items-start gap-1 mt-2">
-            <button
-              disabled={busy}
-              onClick={() => decide(paperStatus, `Email ${reg.email} again to say the paper is ${paperStatus.toLowerCase()}?`)}
-              className={QUIET_CLS}
-            >
-              {loading === paperStatus ? "Sending…" : reg.decision_sent ? "Email again" : "Email author"}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => decide(opposite, `This paper is ${paperStatus.toLowerCase()}. Change it to ${opposite.toLowerCase()} and email ${reg.email}?`)}
-              className={QUIET_CLS}
-            >
-              {loading === opposite ? "Sending…" : `Change to ${opposite.toLowerCase()}`}
-            </button>
-          </div>
-        )}
-      </td>
+    <button disabled={busy} onClick={action} className={`${label === "View" ? BTN_PLAIN : BTN_MAIN} w-36 text-center !px-2`}>
+      {loading ? "Working…" : label}
+    </button>
+  );
+}
 
-      <td className={CELL_CLS} onClick={stop}>
-        <StatusLabel tone={reg.invoice_sent ? "done" : "todo"}>{reg.invoice_sent ? "✓ Invoice sent" : "Invoice not sent"}</StatusLabel>
-        {canFinance && (
-          <div className="mt-2">
-            <button
-              disabled={busy}
-              onClick={sendInvoice}
-              className={reg.invoice_sent ? QUIET_CLS : `${ACTION_CLS} bg-white border border-primary/40 text-primary hover:bg-primary/10`}
-            >
-              {loading === "invoice" ? "Sending…" : reg.invoice_sent ? "Send again" : "Send invoice"}
-            </button>
-          </div>
-        )}
-      </td>
+function PanelSection({ title, status, children }: { title: string; status?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="px-6 py-5 border-b border-slate-200">
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="font-bold text-sm">{title}</h3>
+        {status}
+      </div>
+      {children}
+    </section>
+  );
+}
 
-      <td className={CELL_CLS} onClick={stop}>
-        <StatusLabel tone={isPaid ? "done" : "todo"}>{isPaid ? "✓ Paid" : "Not paid"}</StatusLabel>
-        {canFinance && (
-          <div className="mt-2">
-            {isPaid ? (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  if (confirm(`Mark ${reg.id} as NOT paid? No email will be sent.`)) callApi("payment", { paid: false });
-                }}
-                className={QUIET_CLS}
-              >
-                {loading === "payment" ? "Saving…" : "Undo"}
-              </button>
-            ) : (
-              <button
-                disabled={busy}
-                onClick={() => {
-                  if (!confirm(`Mark ${reg.id} (${reg.name}) as paid?`)) return;
-                  const sendReceipt = confirm("Also email a payment receipt to the participant?\n\nOK = send receipt, Cancel = just mark as paid.");
-                  callApi("payment", { paid: true, sendReceipt });
-                }}
-                className={`${ACTION_CLS} bg-white border border-slate-300 text-slate-700 hover:bg-slate-50`}
-              >
-                {loading === "payment" ? "Saving…" : "Mark as paid"}
-              </button>
+function Detail({ label, value }: { label: string; value?: string | null }) {
+  return (
+    <div className="flex gap-3 text-sm py-0.5">
+      <span className="w-28 flex-shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 break-words">{value || "N/A"}</span>
+    </div>
+  );
+}
+
+// Slides in from the right with everything about one person.
+function RegistrationPanel({
+  onClose,
+  onOpenAbstract,
+  children,
+  ...props
+}: RegActionProps & { onClose: () => void; onOpenAbstract: () => void; children?: React.ReactNode }) {
+  const { reg, role } = props;
+  const { loading, busy, callApi, decide, sendInvoice, markPaid, markUnpaid } = useRegActions(props);
+  const canSubmissions = role === "super" || role === "submissions";
+  const canFinance = role === "super" || role === "finance";
+  const isPaid = reg.payment_status === "Paid";
+  const paperStatus = getPaperStatus(reg);
+  const opposite = paperStatus === "Accepted" ? "Rejected" : "Accepted";
+  const isAcceptedPresenter = reg.review_status === "Accepted" && (reg.sub_role === "presenter" || !!reg.paper_title);
+
+  return (
+    <div className="fixed inset-0 z-[45] bg-black/30" onClick={onClose}>
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Details for ${reg.name}`}
+        className="absolute right-0 top-0 h-full w-full max-w-lg bg-white shadow-2xl overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="font-bold text-lg leading-tight">{reg.name}</h2>
+            <div className="text-sm text-muted-foreground break-all">{reg.email}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{reg.id}</div>
+          </div>
+          <button autoFocus onClick={onClose} className={BTN_PLAIN}>Close</button>
+        </div>
+
+        <PanelSection title="Paper" status={<PaperLabel reg={reg} />}>
+          {paperStatus === "None" ? (
+            <p className="text-sm text-muted-foreground">This person is attending without a paper.</p>
+          ) : (<>
+            <Detail label="Title" value={reg.paper_title} />
+            <Detail label="Theme" value={reg.theme} />
+            <Detail label="Keywords" value={reg.keywords} />
+            {paperStatus !== "Pending" && <Detail label="Decision email" value={reg.decision_sent ? "Sent" : "Not sent"} />}
+            {canSubmissions && (
+              <div className="flex flex-wrap gap-2 mt-4">
+                {reg.abstract_file && <button onClick={onOpenAbstract} className={BTN_PLAIN}>Open abstract</button>}
+                {paperStatus === "Pending" ? (<>
+                  <button disabled={busy} onClick={() => decide("Accepted")} className={`${BTN_CLS} bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700`}>
+                    {loading === "Accepted" ? "Sending…" : "Accept paper"}
+                  </button>
+                  <button disabled={busy} onClick={() => decide("Rejected")} className={`${BTN_CLS} bg-white border-red-300 text-red-700 hover:bg-red-50`}>
+                    {loading === "Rejected" ? "Sending…" : "Reject paper"}
+                  </button>
+                </>) : (<>
+                  <button disabled={busy} onClick={() => decide(paperStatus)} className={BTN_PLAIN}>
+                    {loading === paperStatus ? "Sending…" : reg.decision_sent ? "Email decision again" : "Email decision"}
+                  </button>
+                  <button disabled={busy} onClick={() => decide(opposite)} className={BTN_PLAIN}>
+                    {loading === opposite ? "Sending…" : `Change to ${opposite.toLowerCase()}`}
+                  </button>
+                </>)}
+              </div>
             )}
-          </div>
-        )}
-      </td>
+            {children}
+          </>)}
+        </PanelSection>
 
-      <td className={CELL_CLS} onClick={stop}>
-        <div className="flex flex-col items-start gap-1.5">
+        <PanelSection title="Invoice" status={<InvoiceLabel reg={reg} />}>
+          {canFinance ? (
+            <button disabled={busy} onClick={sendInvoice} className={reg.invoice_sent ? BTN_PLAIN : BTN_MAIN}>
+              {loading === "invoice" ? "Sending…" : reg.invoice_sent ? "Send invoice again" : "Send invoice"}
+            </button>
+          ) : (
+            <p className="text-sm text-muted-foreground">Handled by the finance team.</p>
+          )}
+        </PanelSection>
+
+        <PanelSection title="Payment" status={<PaymentLabel reg={reg} />}>
+          {canFinance ? (
+            <button disabled={busy} onClick={isPaid ? markUnpaid : markPaid} className={isPaid ? BTN_PLAIN : BTN_MAIN}>
+              {loading === "payment" ? "Saving…" : isPaid ? "Change to not paid" : "Mark as paid"}
+            </button>
+          ) : (
+            <p className="text-sm text-muted-foreground">Handled by the finance team.</p>
+          )}
+        </PanelSection>
+
+        {isAcceptedPresenter && (
+          <PanelSection
+            title="Presentation slides"
+            status={
+              <StatusLabel tone={reg.presentation_received_at ? "done" : "todo"}>
+                {reg.presentation_received_at ? "✓ Slides received" : "Slides not received"}
+              </StatusLabel>
+            }
+          >
+            <Detail label="Last requested" value={reg.presentation_requested_at ? new Date(reg.presentation_requested_at).toLocaleDateString() : "Not requested yet"} />
+            {canSubmissions && (
+              <div className="flex flex-wrap gap-2 mt-4">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (confirm(`Email ${reg.email} asking them to upload their presentation file?`)) callApi("request-presentation", {});
+                  }}
+                  className={BTN_PLAIN}
+                >
+                  {loading === "request-presentation" ? "Sending…" : reg.presentation_requested_at ? "Send reminder" : "Request slides"}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    const received = !reg.presentation_received_at;
+                    if (confirm(received ? `Confirm the slides from ${reg.name} are in Dropbox?` : "Mark the slides as NOT received?")) {
+                      callApi("presentation-received", { received });
+                    }
+                  }}
+                  className={BTN_PLAIN}
+                >
+                  {loading === "presentation-received" ? "Saving…" : reg.presentation_received_at ? "Change to not received" : "Mark as received"}
+                </button>
+              </div>
+            )}
+          </PanelSection>
+        )}
+
+        <PanelSection title="About this person">
+          <Detail label="Category" value={reg.category?.replace(/ — (.+)$/, " ($1)")} />
+          <Detail label="Affiliation" value={reg.affiliation} />
+          <Detail label="Country" value={reg.country} />
+          <Detail label="Dietary" value={reg.dietary || "None"} />
+          <Detail label="Visa needed" value={reg.visa} />
+          <Detail label="Chairperson" value={reg.chairperson} />
+          <Detail label="Registered" value={new Date(reg.created_at).toLocaleString()} />
           <button
             disabled={busy}
             onClick={() => {
@@ -352,42 +462,13 @@ function StatusCells({
               if (!subject || !message) return;
               callApi("custom-email", { subject, message });
             }}
-            className={`${ACTION_CLS} bg-slate-100 text-slate-700 hover:bg-slate-200`}
+            className={`${BTN_PLAIN} mt-4`}
           >
-            {loading === "custom-email" ? "Sending…" : "Custom email"}
+            {loading === "custom-email" ? "Sending…" : "Write a custom email"}
           </button>
-          {canSubmissions && isAcceptedPresenter && (<>
-            <button
-              disabled={busy}
-              onClick={() => {
-                if (confirm(`Email ${reg.email} asking them to upload their presentation file?`)) callApi("request-presentation", {});
-              }}
-              className={`${ACTION_CLS} bg-violet-100 text-violet-700 hover:bg-violet-200`}
-              title={reg.presentation_requested_at ? `Last requested ${new Date(reg.presentation_requested_at).toLocaleDateString()}` : ""}
-            >
-              {loading === "request-presentation" ? "Sending…" : reg.presentation_requested_at ? "Remind: upload slides" : "Request presentation"}
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                const received = !reg.presentation_received_at;
-                if (confirm(received ? `Confirm the slides from ${reg.name} are in Dropbox?` : "Mark the slides as NOT received?")) {
-                  callApi("presentation-received", { received });
-                }
-              }}
-              className={`${ACTION_CLS} ${
-                reg.presentation_received_at
-                  ? "bg-violet-600 text-white hover:bg-violet-700"
-                  : "bg-white text-violet-700 border border-violet-200 hover:bg-violet-50"
-              }`}
-              title={reg.presentation_received_at ? "Click to undo" : "Tick when the file is in Dropbox"}
-            >
-              {reg.presentation_received_at ? "Slides received ✓" : "Slides received?"}
-            </button>
-          </>)}
-        </div>
-      </td>
-    </>
+        </PanelSection>
+      </aside>
+    </div>
   );
 }
 
@@ -756,7 +837,7 @@ export default function Admin() {
   const [filter, setFilter] = useState<"all" | "Pending" | "Accepted" | "Rejected">("all");
   const [search, setSearch] = useState("");
   const [emailPreview, setEmailPreview] = useState<EmailPreview>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [loggedIn, setLoggedIn] = useState(false);
   const [activeTab, setActiveTab] = useState<"registrations" | "reviewers" | "visitors" | "settings">("registrations");
   const [role, setRole] = useState<AdminRole>("super");
@@ -839,6 +920,17 @@ export default function Admin() {
       fetchReviewers(token);
     }
   }, [token, fetchRegs, fetchVisits, fetchReviewers, fetchMe]);
+
+  useEffect(() => {
+    if (!openId && !emailPreview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (emailPreview) setEmailPreview(null);
+      else setOpenId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openId, emailPreview]);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -993,6 +1085,7 @@ export default function Admin() {
 
   const canSubmissions = role === "super" || role === "submissions";
   const isSuper = role === "super";
+  const openReg = registrations.find((r) => r.id === openId);
   const { status: googleSheet } = useGoogleSheet(token, loggedIn && canSubmissions && activeTab === "registrations");
 
   if (!loggedIn) {
@@ -1134,6 +1227,29 @@ export default function Admin() {
   return (
     <div className="min-h-screen bg-slate-50">
       <EmailModal preview={emailPreview} onClose={() => setEmailPreview(null)} />
+      {openReg && (
+        <RegistrationPanel
+          key={openReg.id}
+          reg={openReg}
+          token={token}
+          role={role}
+          onUpdate={() => fetchRegs(token)}
+          onPreview={setEmailPreview}
+          onClose={() => setOpenId(null)}
+          onOpenAbstract={() => openAbstract(openReg)}
+        >
+          {canSubmissions && (
+            <ReviewPanel
+              reg={openReg}
+              reviewers={reviewers}
+              assignments={assignments}
+              token={token}
+              onChange={() => fetchReviewers(token)}
+              onPreview={setEmailPreview}
+            />
+          )}
+        </RegistrationPanel>
+      )}
 
       {/* Header */}
       <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between">
@@ -1325,7 +1441,7 @@ export default function Admin() {
             </div>
           </div>
 
-          {loading ? (
+          {loading && registrations.length === 0 ? (
             <div className="py-20 text-center text-muted-foreground">
               <svg className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -1344,99 +1460,41 @@ export default function Admin() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/60">
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">ID</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Delegate</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden md:table-cell">Category</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden lg:table-cell">Abstract</th>
-                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Paper</th>
-                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Invoice</th>
-                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Payment</th>
-                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">More</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Name</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden lg:table-cell">Category</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden md:table-cell">Paper</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden md:table-cell">Invoice</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden md:table-cell">Payment</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Next step</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filtered.map((reg) => (
-                    <>
-                      <tr
-                        key={reg.id}
-                        className="hover:bg-slate-50/60 transition-colors cursor-pointer"
-                        onClick={() => setExpandedId(expandedId === reg.id ? null : reg.id)}
-                      >
-                        <td className="px-4 py-3 align-top font-mono text-xs text-muted-foreground whitespace-nowrap">{reg.id}</td>
-                        <td className="px-4 py-3 align-top whitespace-nowrap">
-                          <div className="font-semibold">{reg.name}</div>
-                          <div className="text-xs text-muted-foreground">{reg.email}</div>
-                        </td>
-                        <td className="px-4 py-3 align-top whitespace-nowrap hidden md:table-cell">
-                          <div className="text-xs">{reg.category?.replace(/ — (.+)$/, " ($1)")}</div>
-                          {reg.sub_role && <div className="text-xs text-muted-foreground capitalize">{reg.sub_role}</div>}
-                        </td>
-                        <td className="px-4 py-3 align-top hidden lg:table-cell max-w-xs">
-                          {reg.paper_title ? (
-                            <div className="text-xs truncate max-w-[140px]" title={reg.paper_title}>{reg.paper_title}</div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">N/A</span>
-                          )}
-                        </td>
-                        <StatusCells
+                    <tr key={reg.id} className="hover:bg-slate-50/60 transition-colors cursor-pointer" onClick={() => setOpenId(reg.id)}>
+                      <td className="px-4 py-3">
+                        <button onClick={() => setOpenId(reg.id)} className="font-semibold text-left hover:text-primary hover:underline">{reg.name}</button>
+                        <div className="text-xs text-muted-foreground">{reg.id}</div>
+                        <div className="flex flex-wrap gap-1 mt-2 md:hidden">
+                          <PaperLabel reg={reg} />
+                          <InvoiceLabel reg={reg} />
+                          <PaymentLabel reg={reg} />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 hidden lg:table-cell">{reg.category?.replace(/ — (.+)$/, " ($1)")}</td>
+                      <td className="px-4 py-3 hidden md:table-cell"><PaperLabel reg={reg} /></td>
+                      <td className="px-4 py-3 hidden md:table-cell"><InvoiceLabel reg={reg} /></td>
+                      <td className="px-4 py-3 hidden md:table-cell"><PaymentLabel reg={reg} /></td>
+                      <td className="px-4 py-3 w-px" onClick={(e) => e.stopPropagation()}>
+                        <NextStep
                           reg={reg}
                           token={token}
                           role={role}
                           onUpdate={() => fetchRegs(token)}
                           onPreview={setEmailPreview}
+                          onOpen={() => setOpenId(reg.id)}
                         />
-                      </tr>
-                      {expandedId === reg.id && (
-                        <tr key={`${reg.id}-expanded`} className="bg-slate-50/80">
-                          <td colSpan={8} className="px-6 py-4">
-                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-                              <div>
-                                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Personal</div>
-                                <div><span className="text-muted-foreground">Affiliation:</span> {reg.affiliation || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Country:</span> {reg.country || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Dietary:</span> {reg.dietary || "None"}</div>
-                                <div><span className="text-muted-foreground">Visa needed:</span> {reg.visa || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Chairperson:</span> {reg.chairperson || "N/A"}</div>
-                              </div>
-                              <div>
-                                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Submission</div>
-                                <div><span className="text-muted-foreground">Theme:</span> {reg.theme || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Paper title:</span> {reg.paper_title || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Keywords:</span> {reg.keywords || "N/A"}</div>
-                                <div>
-                                  <span className="text-muted-foreground">Abstract:</span>{" "}
-                                  {reg.abstract_file && canSubmissions ? (
-                                    <button onClick={() => openAbstract(reg)} className="text-primary font-semibold hover:underline">
-                                      Open abstract
-                                    </button>
-                                  ) : "N/A"}
-                                </div>
-                              </div>
-                              <div>
-                                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Admin</div>
-                                <div><span className="text-muted-foreground">Payment:</span> {reg.payment_status || "N/A"}</div>
-                                <div><span className="text-muted-foreground">Review:</span> {reg.review_status || "Pending"}</div>
-                                <div><span className="text-muted-foreground">Decision sent:</span> {reg.decision_sent ? "Yes" : "No"}</div>
-                                <div><span className="text-muted-foreground">Invoice sent:</span> {reg.invoice_sent ? "Yes" : "No"}</div>
-                                <div><span className="text-muted-foreground">Slides requested:</span> {reg.presentation_requested_at ? new Date(reg.presentation_requested_at).toLocaleDateString() : "No"}</div>
-                                <div><span className="text-muted-foreground">Slides received:</span> {reg.presentation_received_at ? new Date(reg.presentation_received_at).toLocaleDateString() : "No"}</div>
-                                <div><span className="text-muted-foreground">Registered:</span> {new Date(reg.created_at).toLocaleString()}</div>
-                              </div>
-                            </div>
-                            {canSubmissions && (reg.sub_role === "presenter" || reg.paper_title || reg.abstract_file) && (
-                              <ReviewPanel
-                                reg={reg}
-                                reviewers={reviewers}
-                                assignments={assignments}
-                                token={token}
-                                onChange={() => fetchReviewers(token)}
-                                onPreview={setEmailPreview}
-                              />
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </>
+                      </td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
