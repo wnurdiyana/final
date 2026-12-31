@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { ANIL_BIO, FAHIMAH_BIO, FASEEHA_BIO, JULIANA_BIO, KASTURI_BIO, KHAIRUL_BIO, NURDIYANA_BIO, SHAHRUL_BIO, TEZARA_BIO } from "./committeeBios";
+import { ANIL_BIO, ASHRAF_BIO, FAHIMAH_BIO, FASEEHA_BIO, JULIANA_BIO, KASTURI_BIO, KHAIRUL_BIO, NURDIYANA_BIO, SHAHRUL_BIO, TEZARA_BIO } from "./committeeBios";
 
 type Member = {
   role: string;
@@ -78,7 +78,19 @@ const SECRETARIAT: Member[] = [
 ];
 
 const REGISTRATION: Member[] = [
-  { role: "Registration", name: "Dr. Nurul Ashraf", initials: "NA" },
+  {
+    role: "Registration",
+    name: "Dr. Nurul Ashraf Razali",
+    affiliation: "Universiti Malaysia Terengganu (UMT)",
+    initials: "NA",
+    url: "https://ftkk.umt.edu.my/wp-content/uploads/2024/10/nurulashraf_cv.pdf",
+    summary: [
+      { label: "Position", text: "Lecturer, Faculty of Ocean Engineering Technology" },
+      { label: "Expertise", text: "Biochar, eco-charcoal, energy from food waste" },
+      { label: "Education", text: "PhD in Chemical Engineering" },
+    ],
+    bio: ASHRAF_BIO,
+  },
   { role: "Registration", name: "Dr. Nor Aniza Ibrahim", photo: "/committee/nor-aniza.jpg", initials: "NI" },
 ];
 
@@ -117,13 +129,13 @@ const SCIENTIFIC_TEAM: Member[] = [
   {
     role: "Scientific Team",
     name: "Professor Dr. Tezara Cionita",
-    affiliation: "INTI International University",
+    affiliation: "SEGi University",
     photo: "/committee/tezara-cionita.jpg",
     initials: "TC",
     url: "https://www.researchgate.net/profile/Tezara-Cionita-2",
     summary: [
-      { label: "Position", text: "Professor, Faculty of Engineering and Quantity Surveying" },
-      { label: "Expertise", text: "Sustainable composite materials, natural fillers" },
+      { label: "Position", text: "Director of International Collaborations and Research" },
+      { label: "Expertise", text: "Natural fibre composite materials" },
       { label: "Education", text: "PhD in Mechanical Engineering" },
     ],
     bio: TEZARA_BIO,

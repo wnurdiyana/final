@@ -52,8 +52,8 @@ export const SHAHRUL_BIO = [
 ];
 
 export const TEZARA_BIO = [
-  "Professor Dr. Tezara Cionita is a professor in the Faculty of Engineering and Quantity Surveying at INTI International University, Malaysia, and holds a PhD in Mechanical Engineering.",
-  "Her research focuses on sustainable composite materials. She leads a team at INTI that studies natural fillers for polymer composites, including the use of rudraksha seeds to improve strength and impact resistance.",
+  "Professor Dr. Tezara Cionita is Director of International Collaborations and Research at SEGi University, Malaysia, and holds a PhD in Mechanical Engineering.",
+  "Her research focuses on natural fibre composite materials. Her work includes natural fillers for sustainable polymer composites, such as the use of rudraksha seeds to improve strength and impact resistance.",
 ];
 
 export const KASTURI_BIO = [
@@ -62,4 +62,10 @@ export const KASTURI_BIO = [
   "She is an Associate Editor of the International Journal of Remote Sensing and an Editorial Board Member of the International Journal of Geoinformatics. She has also served on the committee of the IEEE Geoscience and Remote Sensing Society Malaysia Chapter.",
   "She holds a PhD from Monash University, Australia (2009) and a Master of Philosophy from the University of Cambridge, UK, and also studied at Osaka University of Foreign Studies, Japan.",
   "Her recognition includes a place in the Stanford University list of the top 2% of scientists (2022) and the Low Carbon City Framework Diamond Recognition Award from Malaysia Green Technology Corporation (2017).",
+];
+
+export const ASHRAF_BIO = [
+  "Dr. Nurul Ashraf Razali is a Lecturer at the Faculty of Ocean Engineering Technology, Universiti Malaysia Terengganu (UMT), with a PhD in Chemical Engineering (2018) and a first class Master of Engineering in Chemical Engineering (2013).",
+  "Dr. Nurul Ashraf's work includes biochar, eco-charcoal and turning food waste into energy pellets. The Chaco-Ban project has won gold and silver awards at innovation competitions and has been exhibited at Energy Asia.",
+  "Dr. Nurul Ashraf has published 20 journal papers, reviews for scientific journals, has served as a guest editor, and is a member of the Malaysia Board of Technologists (MBOT) and the Board of Engineers Malaysia (BEM).",
 ];
