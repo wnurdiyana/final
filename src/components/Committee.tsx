@@ -24,7 +24,7 @@ const CHAIR: Member = {
   initials: "JJ",
   url: "https://profile.upm.edu.my/juliana",
   summary: [
-    { label: "Position", text: "Professor of Environmental Health, Faculty of Medicine and Health Sciences" },
+    { label: "Position", text: "Professor of Environmental Health specialising in air quality" },
     { label: "Expertise", text: "Air quality and health impact, indoor air quality, children's environmental health" },
     { label: "Highlight", text: "First Malaysian recipient of the EPIC Air Quality Fund, University of Chicago" },
   ],
@@ -56,7 +56,7 @@ const SECRETARIAT: Member[] = [
     url: "https://profile.upm.edu.my/nurfaseeha",
     summary: [
       { label: "Position", text: "Senior Lecturer, Department of Environmental and Occupational Health" },
-      { label: "Expertise", text: "Air pollution exposure, respiratory health, epigenetics, indoor air quality" },
+      { label: "Expertise", text: "Environmental pollutant exposure, epigenetics, indoor air quality, microplastics" },
       { label: "Highlight", text: "Best Oral Presenter, International Conference on Air Quality and Climate Change 2021" },
     ],
     bio: FASEEHA_BIO,
@@ -79,7 +79,7 @@ const SECRETARIAT: Member[] = [
 
 const REGISTRATION: Member[] = [
   { role: "Registration", name: "Dr. Nurul Ashraf", initials: "NA" },
-  { role: "Registration", name: "Dr. Nor Aniza Ibrahim", initials: "NI" },
+  { role: "Registration", name: "Dr. Nor Aniza Ibrahim", photo: "/committee/nor-aniza.jpg", initials: "NI" },
 ];
 
 const EXHIBITION_AND_MEDIA: Member[] = [
@@ -118,6 +118,7 @@ const SCIENTIFIC_TEAM: Member[] = [
     role: "Scientific Team",
     name: "Professor Dr. Tezara Cionita",
     affiliation: "INTI International University",
+    photo: "/committee/tezara-cionita.jpg",
     initials: "TC",
     url: "https://www.researchgate.net/profile/Tezara-Cionita-2",
     summary: [
@@ -155,7 +156,7 @@ const SCIENTIFIC_TEAM: Member[] = [
     ],
     bio: KHAIRUL_BIO,
   },
-  { role: "Scientific Team", name: "Dr. Norhaziqah Kamaludin", initials: "NK" },
+  { role: "Scientific Team", name: "Dr. Norhaziqah Kamaludin", photo: "/committee/norhaziqah.jpg", initials: "NK" },
 ];
 
 // Groups under the Chair and Co-Chair, from top to bottom.
