@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "wouter";
+import GoogleSheetCard, { useGoogleSheet } from "../components/GoogleSheetCard";
 
 const logoUrl = "/logo.png";
 
@@ -652,6 +653,7 @@ function SettingsTab({ token }: { token: string }) {
           {busy ? "Saving…" : "Save settings"}
         </button>
       </form>
+      <GoogleSheetCard token={token} />
       <div className="bg-white rounded-2xl border border-slate-200 p-6 text-sm space-y-2">
         <h2 className="font-bold text-lg">Admin roles</h2>
         <p>Roles are set in Vercel with the environment variable <code className="bg-slate-100 px-1 rounded">ADMIN_ROLES</code>, for example:</p>
@@ -932,6 +934,7 @@ export default function Admin() {
 
   const canSubmissions = role === "super" || role === "submissions";
   const isSuper = role === "super";
+  const { status: googleSheet } = useGoogleSheet(token, loggedIn && canSubmissions && activeTab === "registrations");
 
   if (!loggedIn) {
     return (
@@ -1227,6 +1230,16 @@ export default function Admin() {
                   className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition"
                 />
               </div>
+              {canSubmissions && googleSheet?.url && (
+                <a
+                  href={googleSheet.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-2 rounded-xl border border-emerald-600 bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors whitespace-nowrap"
+                >
+                  Open Google Sheet
+                </a>
+              )}
               {canSubmissions && (
                 <button
                   onClick={downloadExcel}

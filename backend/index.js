@@ -1056,22 +1056,86 @@ function styleSheet(sheet) {
   });
 }
 
-app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
-  const { data: registrations, error } = await supabase
-    .from("registrations")
-    .select("*")
-    .order("created_at", { ascending: true });
-
-  if (error) {
-    return res.status(500).json({ error: error.message });
+// Supabase returns at most 1000 rows per request, so read page by page.
+async function fetchAllRows(table, columns = "*") {
+  const pageSize = 1000;
+  const rows = [];
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return { data: rows, error: null };
   }
+}
 
-  // Optional tables: if one is missing, those columns are just left empty.
-  const [{ data: invoices }, { data: assignments }, { data: reviewers }] = await Promise.all([
-    supabase.from("invoices").select("*"),
-    supabase.from("review_assignments").select("*"),
-    supabase.from("reviewers").select("id, name, email")
+const REGISTRATION_COLUMNS = [
+  { header: "Registration ID", key: "id", width: 18 },
+  { header: "Registered on", key: "created", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+  { header: "Name", key: "name", width: 26 },
+  { header: "Email", key: "email", width: 30 },
+  { header: "Affiliation", key: "affiliation", width: 30 },
+  { header: "Country", key: "country", width: 14 },
+  { header: "Category", key: "category", width: 26 },
+  { header: "Presenter / Participant", key: "role", width: 12 },
+  { header: "Theme", key: "theme", width: 24 },
+  { header: "Paper title", key: "title", width: 40 },
+  { header: "Keywords", key: "keywords", width: 26 },
+  { header: "Abstract uploaded", key: "abstract", width: 11 },
+  { header: "Reviewers assigned", key: "assigned", width: 11 },
+  { header: "Reviews submitted", key: "submitted", width: 11 },
+  { header: "Review progress", key: "progress", width: 18 },
+  { header: "Reviewer recommendations", key: "recommendations", width: 34 },
+  { header: "Decision", key: "decision", width: 12 },
+  { header: "Decision emailed", key: "decisionSent", width: 10 },
+  { header: "Invoice ID", key: "invoiceId", width: 22 },
+  { header: "Invoice amount (MYR)", key: "amount", width: 12, style: { numFmt: "#,##0.00" } },
+  { header: "Invoice sent", key: "invoiceSent", width: 10 },
+  { header: "Payment status", key: "payment", width: 14 },
+  { header: "Slides requested on", key: "slidesRequested", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+  { header: "Slides received", key: "slidesReceived", width: 10 },
+  { header: "Slides received on", key: "slidesReceivedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+  { header: "Dietary", key: "dietary", width: 14 },
+  { header: "Visa needed", key: "visa", width: 10 },
+  { header: "Chairperson", key: "chair", width: 12 }
+];
+
+const REVIEW_COLUMNS = [
+  { header: "Registration ID", key: "id", width: 18 },
+  { header: "Paper title", key: "title", width: 40 },
+  { header: "Reviewer", key: "reviewer", width: 24 },
+  { header: "Reviewer email", key: "reviewerEmail", width: 28 },
+  { header: "Status", key: "status", width: 12 },
+  { header: "Recommendation", key: "recommendation", width: 24 },
+  { header: "Comments for the author", key: "toAuthor", width: 60 },
+  { header: "Confidential note to organisers", key: "toOrganizer", width: 40 },
+  { header: "Assigned on", key: "assigned", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+  { header: "Submitted on", key: "submittedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
+  { header: "Sent to author on", key: "sent", width: 14, style: { numFmt: "dd/mm/yyyy" } }
+];
+
+// The tables behind both the Excel download and the Google Sheet.
+async function buildExportTables() {
+  const [registrationResult, invoiceResult, assignmentResult, reviewerResult] = await Promise.all([
+    fetchAllRows("registrations"),
+    fetchAllRows("invoices"),
+    fetchAllRows("review_assignments"),
+    fetchAllRows("reviewers", "id, name, email")
   ]);
+
+  if (registrationResult.error) throw new Error(registrationResult.error.message);
+  // Optional tables: if one does not exist, those columns are just left empty.
+  for (const { error } of [invoiceResult, assignmentResult, reviewerResult]) {
+    if (error && !reviewTableMissing(error)) throw new Error(error.message);
+  }
+  const registrations = registrationResult.data
+    .sort((a, b) => String(a.created_at || "").localeCompare(String(b.created_at || "")));
+  const invoices = invoiceResult.data;
+  const assignments = assignmentResult.data;
+  const reviewers = reviewerResult.data;
 
   const latestInvoice = new Map();
   for (const invoice of invoices || []) {
@@ -1087,42 +1151,7 @@ app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
     reviewsByRegistration.get(a.registration_id).push(a);
   }
 
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Particles Without Borders admin";
-  workbook.created = new Date();
-
-  const sheet = workbook.addWorksheet("Registrations");
-  sheet.columns = [
-    { header: "Registration ID", key: "id", width: 18 },
-    { header: "Registered on", key: "created", width: 14, style: { numFmt: "dd/mm/yyyy" } },
-    { header: "Name", key: "name", width: 26 },
-    { header: "Email", key: "email", width: 30 },
-    { header: "Affiliation", key: "affiliation", width: 30 },
-    { header: "Country", key: "country", width: 14 },
-    { header: "Category", key: "category", width: 26 },
-    { header: "Presenter / Listener", key: "role", width: 12 },
-    { header: "Theme", key: "theme", width: 24 },
-    { header: "Paper title", key: "title", width: 40 },
-    { header: "Keywords", key: "keywords", width: 26 },
-    { header: "Abstract uploaded", key: "abstract", width: 11 },
-    { header: "Reviewers assigned", key: "assigned", width: 11 },
-    { header: "Reviews submitted", key: "submitted", width: 11 },
-    { header: "Review progress", key: "progress", width: 18 },
-    { header: "Reviewer recommendations", key: "recommendations", width: 34 },
-    { header: "Decision", key: "decision", width: 12 },
-    { header: "Decision emailed", key: "decisionSent", width: 10 },
-    { header: "Invoice ID", key: "invoiceId", width: 22 },
-    { header: "Invoice amount (MYR)", key: "amount", width: 12, style: { numFmt: "#,##0.00" } },
-    { header: "Invoice sent", key: "invoiceSent", width: 10 },
-    { header: "Payment status", key: "payment", width: 14 },
-    { header: "Slides requested on", key: "slidesRequested", width: 14, style: { numFmt: "dd/mm/yyyy" } },
-    { header: "Slides received", key: "slidesReceived", width: 10 },
-    { header: "Slides received on", key: "slidesReceivedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
-    { header: "Dietary", key: "dietary", width: 14 },
-    { header: "Visa needed", key: "visa", width: 10 },
-    { header: "Chairperson", key: "chair", width: 12 }
-  ];
-
+  const registrationRows = [];
   for (const r of registrations || []) {
     const isPres = isPresenter(r);
     const reviews = reviewsByRegistration.get(r.id) || [];
@@ -1135,7 +1164,7 @@ app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
       else progress = "Reviews complete";
     }
 
-    sheet.addRow({
+    registrationRows.push({
       id: r.id,
       created: formatDate(r.created_at),
       name: r.name || "",
@@ -1143,7 +1172,7 @@ app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
       affiliation: r.affiliation || "",
       country: r.country || "",
       category: r.category || "",
-      role: isPres ? "Presenter" : "Listener",
+      role: isPres ? "Presenter" : "Participant",
       theme: r.theme || "",
       title: r.paper_title || "",
       keywords: r.keywords || "",
@@ -1166,26 +1195,12 @@ app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
       chair: r.chairperson || ""
     });
   }
-  styleSheet(sheet);
 
-  const reviewSheet = workbook.addWorksheet("Reviews");
-  reviewSheet.columns = [
-    { header: "Registration ID", key: "id", width: 18 },
-    { header: "Paper title", key: "title", width: 40 },
-    { header: "Reviewer", key: "reviewer", width: 24 },
-    { header: "Reviewer email", key: "reviewerEmail", width: 28 },
-    { header: "Status", key: "status", width: 12 },
-    { header: "Recommendation", key: "recommendation", width: 24 },
-    { header: "Comments for the author", key: "toAuthor", width: 60 },
-    { header: "Confidential note to organisers", key: "toOrganizer", width: 40 },
-    { header: "Assigned on", key: "assigned", width: 14, style: { numFmt: "dd/mm/yyyy" } },
-    { header: "Submitted on", key: "submittedOn", width: 14, style: { numFmt: "dd/mm/yyyy" } },
-    { header: "Sent to author on", key: "sent", width: 14, style: { numFmt: "dd/mm/yyyy" } }
-  ];
+  const reviewRows = [];
   const titleById = new Map((registrations || []).map((r) => [r.id, r.paper_title || ""]));
   for (const a of assignments || []) {
     const reviewer = reviewerById.get(a.reviewer_id);
-    reviewSheet.addRow({
+    reviewRows.push({
       id: a.registration_id,
       title: titleById.get(a.registration_id) || "",
       reviewer: reviewer?.name || "",
@@ -1199,12 +1214,144 @@ app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
       sent: formatDate(a.sent_to_author_at)
     });
   }
-  styleSheet(reviewSheet);
+
+  return [
+    { name: "Registrations", columns: REGISTRATION_COLUMNS, rows: registrationRows },
+    { name: "Reviews", columns: REVIEW_COLUMNS, rows: reviewRows }
+  ];
+}
+
+app.get("/api/admin/export", requireAdmin, SUBMISSIONS, async (req, res) => {
+  let tables;
+  try {
+    tables = await buildExportTables();
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Particles Without Borders admin";
+  workbook.created = new Date();
+  for (const table of tables) {
+    const sheet = workbook.addWorksheet(table.name);
+    sheet.columns = table.columns.map((column) => ({ ...column }));
+    sheet.addRows(table.rows);
+    styleSheet(sheet);
+  }
 
   const stamp = new Date().toISOString().slice(0, 10);
   res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
   res.setHeader("Content-Disposition", `attachment; filename="PWB-registrations-${stamp}.xlsx"`);
   res.send(Buffer.from(await workbook.xlsx.writeBuffer()));
+});
+
+// ---------- Google Sheet ----------
+// A script inside the organiser's own Google Sheet reads /api/google-sheet every
+// few minutes with a secret key. The key is created in the Settings tab, shown
+// once, and only its hash is stored. It can read the tables above, nothing else.
+const SHEET_KEY = "google_sheet_key_hash";
+const SHEET_ID = "google_sheet_id";
+const SHEET_LAST_SYNC = "google_sheet_last_sync";
+
+function hashSheetKey(key) {
+  return crypto.createHash("sha256").update(String(key)).digest("hex");
+}
+
+async function getSheetSettings() {
+  const { data, error } = await supabase
+    .from("site_settings")
+    .select("key, value")
+    .in("key", [SHEET_KEY, SHEET_ID, SHEET_LAST_SYNC]);
+  if (error) {
+    throw new Error(reviewTableMissing(error)
+      ? "The site_settings table is missing. Run supabase/setup.sql in Supabase."
+      : error.message);
+  }
+  return Object.fromEntries((data || []).map((row) => [row.key, row.value || ""]));
+}
+
+async function saveSheetSettings(values) {
+  const updatedAt = new Date().toISOString();
+  const { error } = await supabase
+    .from("site_settings")
+    .upsert(Object.entries(values).map(([key, value]) => ({ key, value, updated_at: updatedAt })));
+  if (error) throw new Error(error.message);
+}
+
+app.get("/api/admin/google-sheet", requireAdmin, SUBMISSIONS, async (req, res) => {
+  try {
+    const saved = await getSheetSettings();
+    res.json({
+      hasKey: !!saved[SHEET_KEY],
+      url: saved[SHEET_KEY] && saved[SHEET_ID] ? `https://docs.google.com/spreadsheets/d/${saved[SHEET_ID]}/edit` : "",
+      lastSync: saved[SHEET_LAST_SYNC] || ""
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Creating a new key stops any older one from working.
+app.post("/api/admin/google-sheet/key", requireAdmin, allowRoles(), async (req, res) => {
+  const key = crypto.randomBytes(32).toString("base64url");
+  try {
+    await saveSheetSettings({ [SHEET_KEY]: hashSheetKey(key), [SHEET_ID]: "", [SHEET_LAST_SYNC]: "" });
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, key });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post("/api/admin/google-sheet/disconnect", requireAdmin, allowRoles(), async (req, res) => {
+  try {
+    await saveSheetSettings({ [SHEET_KEY]: "", [SHEET_ID]: "", [SHEET_LAST_SYNC]: "" });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get("/api/google-sheet", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const key = req.headers.authorization?.replace(/^Bearer\s+/i, "") || "";
+
+  try {
+    const saved = await getSheetSettings();
+    if (!key || !saved[SHEET_KEY] || !safeEqual(hashSheetKey(key), saved[SHEET_KEY])) {
+      return res.status(401).json({ error: "This Google Sheet is not connected. Create a new script in the admin Settings tab." });
+    }
+
+    const [registrations, reviews] = await buildExportTables();
+    const toSheet = (table, options) => ({
+      name: table.name,
+      ...options,
+      columns: table.columns.map((c) => ({
+        header: c.header,
+        width: c.width,
+        format: c.style?.numFmt || "",
+        isDate: /yyyy/.test(c.style?.numFmt || "")
+      })),
+      rows: table.rows.map((row) => table.columns.map((c) => row[c.key] ?? ""))
+    });
+
+    const sheetId = String(req.headers["x-sheet-id"] || "");
+    await saveSheetSettings({
+      [SHEET_LAST_SYNC]: new Date().toISOString(),
+      ...(/^[A-Za-z0-9_-]{20,100}$/.test(sheetId) ? { [SHEET_ID]: sheetId } : {})
+    });
+
+    res.json({
+      tables: [
+        toSheet(registrations, { keyHeaders: ["Registration ID"], removeMissing: false }),
+        // Reviewers can be unassigned in the dashboard, so those rows go away too.
+        toSheet(reviews, { keyHeaders: ["Registration ID", "Reviewer email"], removeMissing: true })
+      ]
+    });
+  } catch (err) {
+    console.error("Google Sheet feed failed:", err);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ---------- Payments ----------
