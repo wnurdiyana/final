@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS review_assignments (
 CREATE INDEX IF NOT EXISTS idx_review_assignments_registration ON review_assignments(registration_id);
 ALTER TABLE review_assignments ENABLE ROW LEVEL SECURITY;
 
--- Settings edited in the admin dashboard (presentation upload link, due date).
+-- Settings edited in the admin dashboard (presentation upload link, due date, Google Sheet link).
 CREATE TABLE IF NOT EXISTS site_settings (
   key TEXT PRIMARY KEY,
   value TEXT,
