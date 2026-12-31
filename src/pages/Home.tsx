@@ -406,7 +406,7 @@ function Registration() {
   }
 
   return (
-    <Section id="registration" kicker="Registration & Submission" title="Join us in Kuala Lumpur.">
+    <Section id="registration" kicker="Registration & Submission" title="Join us in Putrajaya.">
       <div className="flex flex-wrap gap-2 mb-8 p-1.5 bg-muted rounded-full w-fit">
         {([{ k: "fees", label: "Fees" }, { k: "register", label: "Register" }] as { k: RegistrationTab; label: string }[]).map((t) => (
           <button key={t.k} onClick={() => setTab(t.k)} className={`px-6 py-2.5 rounded-full text-sm font-semibold transition-all ${tab === t.k ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}>{t.label}</button>
