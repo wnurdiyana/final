@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import klccBg from "@assets/PWB_BG_1777859070413.png";
 import VisitorCounter from "../components/VisitorCounter";
 import Committee from "../components/Committee";
+import InternationalCommittee from "../components/InternationalCommittee";
 
 const logoUrl = "/logo.png";
 const heroLogo = "/logo-transparent.png";
@@ -915,6 +916,9 @@ export default function Home() {
         <Organizers />
         <Section id="committee" kicker="Organising Committee" title="Meet the committee.">
           <Committee />
+        </Section>
+        <Section id="international-committee" title="International Committee">
+          <InternationalCommittee />
         </Section>
         <Contact />
       </main>
