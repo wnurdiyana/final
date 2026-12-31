@@ -16,8 +16,8 @@ type Member = {
 // and add an entry in the matching place below. Only role, name and initials are
 // required: without a photo the card shows the initials, and without a url or bio
 // it has no link or "Read more" button.
-const CHAIRPERSON: Member = {
-  role: "Chairperson",
+const CHAIR: Member = {
+  role: "Chair",
   name: "Professor Dr. Juliana Jalaludin",
   affiliation: "Universiti Putra Malaysia (UPM)",
   photo: "/committee/juliana-jalaludin.jpg",
@@ -158,7 +158,7 @@ const SCIENTIFIC_TEAM: Member[] = [
   { role: "Scientific Team", name: "Dr. Norhaziqah Kamaludin", initials: "NK" },
 ];
 
-// Groups under the Chairperson and Co-Chair, from top to bottom.
+// Groups under the Chair and Co-Chair, from top to bottom.
 const GROUPS: { title: string; members: Member[] }[] = [
   { title: "Secretariat", members: SECRETARIAT },
   { title: "Registration", members: REGISTRATION },
@@ -315,11 +315,11 @@ function MemberRow({ members, continues = false }: { members: Member[]; continue
 export default function Committee() {
   return (
     <div className="flex flex-col items-center">
-      {/* Chairperson and Co-Chair share the same rank, joined by a line on wide screens. */}
+      {/* Chair and Co-Chair share the same rank, joined by a line on wide screens. */}
       <div className="relative w-full max-w-xl lg:max-w-6xl grid lg:grid-cols-2 gap-6 lg:gap-12">
         <div aria-hidden="true" className={`${LINE} hidden lg:block top-1/2 left-1/2 -translate-x-1/2 h-0.5 w-12`} />
         <div aria-hidden="true" className={`${LINE} hidden lg:block top-1/2 bottom-0 left-1/2 -translate-x-1/2 w-0.5`} />
-        <MemberCard member={CHAIRPERSON} />
+        <MemberCard member={CHAIR} />
         <MemberCard member={CO_CHAIR} />
       </div>
 
