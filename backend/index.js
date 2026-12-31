@@ -763,7 +763,8 @@ app.post("/api/admin/registrations/:id/invoice", requireAdmin, FINANCE, async (r
       .update({
         invoice_id: invoice.id,
         invoice_sent: true,
-        payment_status: "Invoice Sent"
+        // Resending an invoice to someone who has paid must not undo the payment.
+        payment_status: registration.payment_status === "Paid" ? "Paid" : "Invoice Sent"
       })
       .eq("id", registration.id);
 

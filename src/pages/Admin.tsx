@@ -120,18 +120,36 @@ function formatRelativeTime(dateStr: string): string {
   }
 }
 
-const STATUS_CFG: Record<string, { label: string; bg: string; text: string; dot: string }> = {
-  Pending:  { label: "Pending",  bg: "bg-amber-50",   text: "text-amber-700",  dot: "bg-amber-400" },
-  Accepted: { label: "Accepted", bg: "bg-emerald-50", text: "text-emerald-700",dot: "bg-emerald-500" },
-  Rejected: { label: "Rejected", bg: "bg-red-50",     text: "text-red-700",    dot: "bg-red-400" },
+type PaperStatus = "Pending" | "Accepted" | "Rejected" | "None";
+
+// Participants who only attend have no paper, so there is nothing to accept or reject.
+function getPaperStatus(reg: Reg): PaperStatus {
+  if (reg.review_status === "Accepted" || reg.review_status === "Rejected") return reg.review_status;
+  const hasPaper =
+    reg.sub_role === "presenter" || !!reg.paper_title || !!reg.abstract_file || /presenter/i.test(reg.category ?? "");
+  return hasPaper ? "Pending" : "None";
+}
+
+type Tone = "done" | "todo" | "bad" | "none";
+
+const TONE_CLS: Record<Tone, string> = {
+  done: "bg-emerald-600 text-white",
+  todo: "bg-amber-100 text-amber-800",
+  bad: "bg-red-600 text-white",
+  none: "bg-slate-100 text-slate-600",
 };
 
-function Badge({ status }: { status: string }) {
-  const cfg = STATUS_CFG[status] ?? STATUS_CFG.Pending;
+const PAPER_LABELS: Record<PaperStatus, { label: string; tone: Tone }> = {
+  Pending: { label: "Not decided yet", tone: "todo" },
+  Accepted: { label: "✓ Accepted", tone: "done" },
+  Rejected: { label: "✕ Rejected", tone: "bad" },
+  None: { label: "No paper", tone: "none" },
+};
+
+function StatusLabel({ tone, children }: { tone: Tone; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${cfg.bg} ${cfg.text}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
+    <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${TONE_CLS[tone]}`}>
+      {children}
     </span>
   );
 }
@@ -179,7 +197,13 @@ function EmailModal({ preview, onClose }: { preview: EmailPreview; onClose: () =
   );
 }
 
-function RowActions({
+const ACTION_CLS = "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-50 transition-colors";
+// For undoing or repeating something that is already done.
+const QUIET_CLS = "text-xs text-slate-600 underline underline-offset-2 hover:text-slate-900 whitespace-nowrap disabled:opacity-50";
+const CELL_CLS = "px-3 py-3 align-top";
+
+// The Paper, Invoice, Payment and More cells of a row. Each shows the current status first, then what can be done next.
+function StatusCells({
   reg,
   token,
   role,
@@ -195,14 +219,15 @@ function RowActions({
   const canSubmissions = role === "super" || role === "submissions";
   const canFinance = role === "super" || role === "finance";
   const isPaid = reg.payment_status === "Paid";
+  const paperStatus = getPaperStatus(reg);
   const isAcceptedPresenter = reg.review_status === "Accepted" && (reg.sub_role === "presenter" || !!reg.paper_title);
   const [loading, setLoading] = useState<string | null>(null);
-  const isPresenter = reg.sub_role === "presenter" && reg.paper_title;
+  const busy = !!loading;
 
-  async function callApi(path: string, body: object) {
-    setLoading(path);
+  async function callApi(action: string, body: object, key = action) {
+    setLoading(key);
     try {
-      const res = await fetch(path, {
+      const res = await fetch(`/api/admin/registrations/${reg.id}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(body),
@@ -218,117 +243,151 @@ function RowActions({
     }
   }
 
+  function decide(decision: "Accepted" | "Rejected", question?: string) {
+    if (question && !confirm(question)) return;
+    callApi("decision", { decision }, decision);
+  }
+
+  function sendInvoice() {
+    if (reg.invoice_sent && !confirm(`An invoice was already sent to ${reg.email}.${isPaid ? " They have also paid." : ""} Send it again?`)) return;
+    callApi("invoice", {});
+  }
+
+  const decided = paperStatus === "Accepted" || paperStatus === "Rejected";
+  const opposite = paperStatus === "Accepted" ? "Rejected" : "Accepted";
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+
   return (
-    <div className="flex flex-wrap gap-1.5 justify-end">
-      {canSubmissions && (<>
-      <button
-        disabled={!!loading}
-        onClick={() => callApi(`/api/admin/registrations/${reg.id}/decision`, { decision: "Accepted" })}
-        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50 transition-colors"
-      >
-        {loading === `/api/admin/registrations/${reg.id}/decision` ? "…" : "Accept Paper"}
-      </button>
-      <button
-        disabled={!!loading}
-        onClick={() => callApi(`/api/admin/registrations/${reg.id}/decision`, { decision: "Rejected" })}
-        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-100 text-red-700 hover:bg-red-200 disabled:opacity-50 transition-colors"
-      >
-        {loading ? "…" : "Reject Paper"}
-      </button>
-      {isAcceptedPresenter && (
-        <button
-          disabled={!!loading}
-          onClick={() => {
-            if (confirm(`Email ${reg.email} asking them to upload their presentation file?`)) {
-              callApi(`/api/admin/registrations/${reg.id}/request-presentation`, {});
-            }
-          }}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-100 text-violet-700 hover:bg-violet-200 disabled:opacity-50 transition-colors"
-          title={reg.presentation_requested_at ? `Last requested ${new Date(reg.presentation_requested_at).toLocaleDateString()}` : ""}
-        >
-          {loading === `/api/admin/registrations/${reg.id}/request-presentation`
-            ? "…"
-            : reg.presentation_requested_at
-            ? "Remind: upload slides"
-            : "Request presentation"}
-        </button>
-      )}
-      {isAcceptedPresenter && (
-        <button
-          disabled={!!loading}
-          onClick={() => {
-            const received = !reg.presentation_received_at;
-            if (confirm(received ? `Confirm the slides from ${reg.name} are in Dropbox?` : "Mark the slides as NOT received?")) {
-              callApi(`/api/admin/registrations/${reg.id}/presentation-received`, { received });
-            }
-          }}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50 transition-colors ${
-            reg.presentation_received_at
-              ? "bg-violet-600 text-white hover:bg-violet-700"
-              : "bg-white text-violet-700 border border-violet-200 hover:bg-violet-50"
-          }`}
-          title={reg.presentation_received_at ? "Click to undo" : "Tick when the file is in Dropbox"}
-        >
-          {reg.presentation_received_at ? "Slides received ✓" : "Slides received?"}
-        </button>
-      )}
-      </>)}
-      <button
-        disabled={!!loading}
-        onClick={() => {
-          const subject = prompt("Custom email subject");
-          const message = prompt("Custom email message");
-          if (!subject || !message) return;
-          callApi(`/api/admin/registrations/${reg.id}/custom-email`, { subject, message });
-        }}
-        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 transition-colors"
-      >
-        Send Custom Email
-      </button>
-      {canFinance && (<>
-      <button
-        disabled={!!loading}
-        onClick={() => callApi(`/api/admin/registrations/${reg.id}/invoice`, {})}
-        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 ${
-          reg.invoice_sent
-            ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            : "bg-primary/10 text-primary hover:bg-primary/20"
-        }`}
-      >
-        {loading === `/api/admin/registrations/${reg.id}/invoice`
-          ? "…"
-          : reg.invoice_sent
-          ? "Resend Invoice"
-          : "Send Invoice"}
-      </button>
-      {isPaid ? (
-        <button
-          disabled={!!loading}
-          onClick={() => {
-            if (confirm(`Mark ${reg.id} as NOT paid? No email will be sent.`)) {
-              callApi(`/api/admin/registrations/${reg.id}/payment`, { paid: false });
-            }
-          }}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
-          title="Click to undo"
-        >
-          Paid ✓
-        </button>
-      ) : (
-        <button
-          disabled={!!loading}
-          onClick={() => {
-            if (!confirm(`Mark ${reg.id} (${reg.name}) as paid?`)) return;
-            const sendReceipt = confirm("Also email a payment receipt to the participant?\n\nOK = send receipt, Cancel = just mark as paid.");
-            callApi(`/api/admin/registrations/${reg.id}/payment`, { paid: true, sendReceipt });
-          }}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 transition-colors"
-        >
-          {loading === `/api/admin/registrations/${reg.id}/payment` ? "…" : "Mark as Paid"}
-        </button>
-      )}
-      </>)}
-    </div>
+    <>
+      <td className={CELL_CLS} onClick={stop}>
+        <StatusLabel tone={PAPER_LABELS[paperStatus].tone}>{PAPER_LABELS[paperStatus].label}</StatusLabel>
+        {decided && (
+          <div className="text-xs text-muted-foreground mt-1 whitespace-nowrap">
+            {reg.decision_sent ? "Author emailed" : "Author not emailed"}
+          </div>
+        )}
+        {canSubmissions && paperStatus === "Pending" && (
+          <div className="flex gap-1.5 mt-2">
+            <button disabled={busy} onClick={() => decide("Accepted")} className={`${ACTION_CLS} bg-white border border-emerald-300 text-emerald-700 hover:bg-emerald-50`}>
+              {loading === "Accepted" ? "Sending…" : "Accept"}
+            </button>
+            <button disabled={busy} onClick={() => decide("Rejected")} className={`${ACTION_CLS} bg-white border border-red-300 text-red-700 hover:bg-red-50`}>
+              {loading === "Rejected" ? "Sending…" : "Reject"}
+            </button>
+          </div>
+        )}
+        {canSubmissions && decided && (
+          <div className="flex flex-col items-start gap-1 mt-2">
+            <button
+              disabled={busy}
+              onClick={() => decide(paperStatus, `Email ${reg.email} again to say the paper is ${paperStatus.toLowerCase()}?`)}
+              className={QUIET_CLS}
+            >
+              {loading === paperStatus ? "Sending…" : reg.decision_sent ? "Email again" : "Email author"}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => decide(opposite, `This paper is ${paperStatus.toLowerCase()}. Change it to ${opposite.toLowerCase()} and email ${reg.email}?`)}
+              className={QUIET_CLS}
+            >
+              {loading === opposite ? "Sending…" : `Change to ${opposite.toLowerCase()}`}
+            </button>
+          </div>
+        )}
+      </td>
+
+      <td className={CELL_CLS} onClick={stop}>
+        <StatusLabel tone={reg.invoice_sent ? "done" : "todo"}>{reg.invoice_sent ? "✓ Invoice sent" : "Invoice not sent"}</StatusLabel>
+        {canFinance && (
+          <div className="mt-2">
+            <button
+              disabled={busy}
+              onClick={sendInvoice}
+              className={reg.invoice_sent ? QUIET_CLS : `${ACTION_CLS} bg-white border border-primary/40 text-primary hover:bg-primary/10`}
+            >
+              {loading === "invoice" ? "Sending…" : reg.invoice_sent ? "Send again" : "Send invoice"}
+            </button>
+          </div>
+        )}
+      </td>
+
+      <td className={CELL_CLS} onClick={stop}>
+        <StatusLabel tone={isPaid ? "done" : "todo"}>{isPaid ? "✓ Paid" : "Not paid"}</StatusLabel>
+        {canFinance && (
+          <div className="mt-2">
+            {isPaid ? (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (confirm(`Mark ${reg.id} as NOT paid? No email will be sent.`)) callApi("payment", { paid: false });
+                }}
+                className={QUIET_CLS}
+              >
+                {loading === "payment" ? "Saving…" : "Undo"}
+              </button>
+            ) : (
+              <button
+                disabled={busy}
+                onClick={() => {
+                  if (!confirm(`Mark ${reg.id} (${reg.name}) as paid?`)) return;
+                  const sendReceipt = confirm("Also email a payment receipt to the participant?\n\nOK = send receipt, Cancel = just mark as paid.");
+                  callApi("payment", { paid: true, sendReceipt });
+                }}
+                className={`${ACTION_CLS} bg-white border border-slate-300 text-slate-700 hover:bg-slate-50`}
+              >
+                {loading === "payment" ? "Saving…" : "Mark as paid"}
+              </button>
+            )}
+          </div>
+        )}
+      </td>
+
+      <td className={CELL_CLS} onClick={stop}>
+        <div className="flex flex-col items-start gap-1.5">
+          <button
+            disabled={busy}
+            onClick={() => {
+              const subject = prompt("Custom email subject");
+              const message = prompt("Custom email message");
+              if (!subject || !message) return;
+              callApi("custom-email", { subject, message });
+            }}
+            className={`${ACTION_CLS} bg-slate-100 text-slate-700 hover:bg-slate-200`}
+          >
+            {loading === "custom-email" ? "Sending…" : "Custom email"}
+          </button>
+          {canSubmissions && isAcceptedPresenter && (<>
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (confirm(`Email ${reg.email} asking them to upload their presentation file?`)) callApi("request-presentation", {});
+              }}
+              className={`${ACTION_CLS} bg-violet-100 text-violet-700 hover:bg-violet-200`}
+              title={reg.presentation_requested_at ? `Last requested ${new Date(reg.presentation_requested_at).toLocaleDateString()}` : ""}
+            >
+              {loading === "request-presentation" ? "Sending…" : reg.presentation_requested_at ? "Remind: upload slides" : "Request presentation"}
+            </button>
+            <button
+              disabled={busy}
+              onClick={() => {
+                const received = !reg.presentation_received_at;
+                if (confirm(received ? `Confirm the slides from ${reg.name} are in Dropbox?` : "Mark the slides as NOT received?")) {
+                  callApi("presentation-received", { received });
+                }
+              }}
+              className={`${ACTION_CLS} ${
+                reg.presentation_received_at
+                  ? "bg-violet-600 text-white hover:bg-violet-700"
+                  : "bg-white text-violet-700 border border-violet-200 hover:bg-violet-50"
+              }`}
+              title={reg.presentation_received_at ? "Click to undo" : "Tick when the file is in Dropbox"}
+            >
+              {reg.presentation_received_at ? "Slides received ✓" : "Slides received?"}
+            </button>
+          </>)}
+        </div>
+      </td>
+    </>
   );
 }
 
@@ -902,7 +961,7 @@ export default function Admin() {
   }
 
   const filtered = registrations.filter((r) => {
-    if (filter !== "all" && r.review_status !== filter) return false;
+    if (filter !== "all" && getPaperStatus(r) !== filter) return false;
     if (search) {
       const q = search.toLowerCase();
       return r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.id.toLowerCase().includes(q) || (r.paper_title ?? "").toLowerCase().includes(q);
@@ -912,9 +971,9 @@ export default function Admin() {
 
   const counts = {
     all: registrations.length,
-    pending: registrations.filter((r) => r.review_status === "Pending").length,
-    accepted: registrations.filter((r) => r.review_status === "Accepted").length,
-    rejected: registrations.filter((r) => r.review_status === "Rejected").length,
+    pending: registrations.filter((r) => getPaperStatus(r) === "Pending").length,
+    accepted: registrations.filter((r) => getPaperStatus(r) === "Accepted").length,
+    rejected: registrations.filter((r) => getPaperStatus(r) === "Rejected").length,
     invoiced: registrations.filter((r) => r.invoice_sent).length,
   };
 
@@ -1289,9 +1348,10 @@ export default function Admin() {
                     <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Delegate</th>
                     <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden md:table-cell">Category</th>
                     <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden lg:table-cell">Abstract</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Review Status</th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap hidden sm:table-cell">Invoice</th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Actions</th>
+                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Paper</th>
+                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Invoice</th>
+                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">Payment</th>
+                    <th className="text-left px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap">More</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1302,50 +1362,33 @@ export default function Admin() {
                         className="hover:bg-slate-50/60 transition-colors cursor-pointer"
                         onClick={() => setExpandedId(expandedId === reg.id ? null : reg.id)}
                       >
-                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground whitespace-nowrap">{reg.id}</td>
-                        <td className="px-4 py-3 whitespace-nowrap">
+                        <td className="px-4 py-3 align-top font-mono text-xs text-muted-foreground whitespace-nowrap">{reg.id}</td>
+                        <td className="px-4 py-3 align-top whitespace-nowrap">
                           <div className="font-semibold">{reg.name}</div>
                           <div className="text-xs text-muted-foreground">{reg.email}</div>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap hidden md:table-cell">
+                        <td className="px-4 py-3 align-top whitespace-nowrap hidden md:table-cell">
                           <div className="text-xs">{reg.category?.replace(/ — (.+)$/, " ($1)")}</div>
                           {reg.sub_role && <div className="text-xs text-muted-foreground capitalize">{reg.sub_role}</div>}
                         </td>
-                        <td className="px-4 py-3 hidden lg:table-cell max-w-xs">
+                        <td className="px-4 py-3 align-top hidden lg:table-cell max-w-xs">
                           {reg.paper_title ? (
-                            <div className="text-xs truncate max-w-[200px]" title={reg.paper_title}>{reg.paper_title}</div>
+                            <div className="text-xs truncate max-w-[140px]" title={reg.paper_title}>{reg.paper_title}</div>
                           ) : (
                             <span className="text-xs text-muted-foreground">N/A</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <Badge status={reg.review_status || "Pending"} />
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap hidden sm:table-cell">
-                          {reg.invoice_sent ? (
-                            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 font-semibold">
-                              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                              Sent
-                            </span>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">Not sent</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                          <RowActions
-                            reg={reg}
-                            token={token}
-                            role={role}
-                            onUpdate={() => fetchRegs(token)}
-                            onPreview={setEmailPreview}
-                          />
-                        </td>
+                        <StatusCells
+                          reg={reg}
+                          token={token}
+                          role={role}
+                          onUpdate={() => fetchRegs(token)}
+                          onPreview={setEmailPreview}
+                        />
                       </tr>
                       {expandedId === reg.id && (
                         <tr key={`${reg.id}-expanded`} className="bg-slate-50/80">
-                          <td colSpan={7} className="px-6 py-4">
+                          <td colSpan={8} className="px-6 py-4">
                             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
                               <div>
                                 <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Personal</div>
